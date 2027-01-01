@@ -1,61 +1,123 @@
+/* MinhaNuvem: painel de upload compacto, nunca vaza do viewport */
 .upload-files .card.floating {
   left: auto;
   top: auto;
   margin: 0;
-  right: 0;
-  bottom: 0;
+  right: 16px;
+  bottom: 16px;
   transform: none;
-}
-
-.upload-files .file {
-  margin-bottom: 8px;
-}
-
-.upload-files .file .file-name {
-  font-size: 1.1em;
+  width: min(380px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: min(60vh, 520px);
   display: flex;
-  align-items: center;
-}
-
-.upload-files .file .file-name i {
-  margin-right: 5px;
-}
-
-.upload-files .file .file-progress {
-  margin-top: 2px;
-  width: 100%;
-  height: 5px;
-}
-
-.upload-files .file .file-progress div {
-  height: 100%;
-  background-color: #40c4ff;
-  width: 0;
-  transition: 0.2s ease width;
-  border-radius: 10px;
-}
-
-.upload-files.closed .card-content {
-  display: none;
-  padding: 0em 1em 1em 1em;
+  flex-direction: column;
+  border-radius: 16px;
+  border: 1px solid var(--borderSecondary);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  z-index: 9999;
 }
 
 .upload-files .card .card-title {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 0.8em;
-  padding: 1em 1em 0em;
+  gap: 4px;
+  font-size: 0.85em;
+  padding: 12px 8px 8px 16px;
+  flex: none;
 }
 
-.upload-files.closed .card-title {
-  font-size: 0.7em;
-  padding: 0.5em 1em;
+.upload-files .card-title h2 {
+  font-size: 1em;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-@media (max-width: 450px) {
+.upload-files .upload-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 0.82em;
+  color: var(--textPrimary);
+  padding: 0 16px 10px;
+  flex: none;
+}
+
+.upload-files .upload-percentage {
+  color: #ff7a1a;
+  font-weight: 700;
+}
+
+.upload-files .card-content {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 16px 12px;
+  min-height: 0;
+}
+
+.upload-files.closed .card-content {
+  display: none;
+}
+
+.upload-files .file {
+  margin-bottom: 10px;
+  min-width: 0;
+}
+
+.upload-files .file .file-name {
+  font-size: 0.92em;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.upload-files .file .file-name i {
+  margin-right: 6px;
+  flex: none;
+}
+
+.upload-files .file.queued {
+  opacity: 0.55;
+}
+
+.upload-files .file .file-progress {
+  margin-top: 4px;
+  width: 100%;
+  height: 5px;
+  background: var(--surfaceSecondary);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.upload-files .file .file-progress div {
+  height: 100%;
+  background-color: #ff7a1a;
+  width: 0;
+  transition: 0.2s ease width;
+  border-radius: 10px;
+}
+
+.upload-files .file .file-progress.preparing div {
+  width: 40%;
+  animation: upload-preparing 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes upload-preparing {
+  from { margin-left: 0; }
+  to { margin-left: 60%; }
+}
+
+@media (max-width: 600px) {
   .upload-files .card.floating {
-    max-width: 100%;
-    width: 100%;
+    right: 8px;
+    left: 8px;
+    bottom: 8px;
+    width: auto;
+    max-width: none;
+    max-height: 50vh;
   }
 }

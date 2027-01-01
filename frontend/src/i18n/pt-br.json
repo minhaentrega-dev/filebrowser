@@ -279,7 +279,10 @@
     "userUpdated": "Usuário atualizado!",
     "username": "Nome do usuário",
     "users": "Usuários",
-    "currentPassword": "Your Current Password"
+    "currentPassword": "Your Current Password",
+    "sunsetTitle": "MinhaNuvem — fork mantido",
+    "sunsetBody": "O MinhaNuvem é um fork mantido do File Browser (arquivado em 2026-09-01), com correções de CVE semanais.",
+    "sunsetLink": "github.com/minhaentrega-dev/minhanuvem"
   },
   "sidebar": {
     "help": "Ajuda",

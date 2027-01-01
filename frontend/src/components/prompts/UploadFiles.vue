@@ -21,15 +21,6 @@
                 })
           }}
         </h2>
-        <div class="upload-info">
-          <div class="upload-speed">{{ speedText }}/s</div>
-          <div class="upload-eta">{{ formattedETA }} remaining</div>
-          <div class="upload-percentage">{{ sentPercent }}% Completed</div>
-          <div class="upload-fraction">
-            {{ sentMbytes }} /
-            {{ totalMbytes }}
-          </div>
-        </div>
         <button
           class="action"
           @click="abortAll"
@@ -48,6 +39,15 @@
             open ? "keyboard_arrow_down" : "keyboard_arrow_up"
           }}</i>
         </button>
+      </div>
+      <div class="upload-info">
+      <div class="upload-speed">{{ speedText }}/s</div>
+      <div class="upload-eta">{{ formattedETA }} remaining</div>
+      <div class="upload-percentage">{{ sentPercent }}% Completed</div>
+      <div class="upload-fraction">
+          {{ sentMbytes }} /
+          {{ totalMbytes }}
+        </div>
       </div>
 
       <div class="card-content file-icons">
@@ -136,7 +136,7 @@ const sentPercent = computed(() =>
 
 // Renderizar milhares de linhas da fila travaria a UI justamente na pasta
 // grande; mostra as próximas e resume o resto em "+N".
-const queuedPreview = computed(() => uploadStore.queuedUploads.slice(0, 20));
+const queuedPreview = computed(() => uploadStore.queuedUploads.slice(0, 10));
 
 watch(
   () => uploadStore.preparing,
