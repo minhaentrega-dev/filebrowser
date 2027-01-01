@@ -1,43 +1,67 @@
-# MinhaNuvem ☁️
+<div align="center">
 
-**Sua nuvem, no seu servidor.** Gerenciador de arquivos web self-hosted em um único binário (Go + Vue): navegue, envie, baixe, compartilhe e edite seus arquivos pelo navegador, sem depender de nenhum serviço de terceiros.
+# ☁️ MinhaNuvem
 
-> *MinhaNuvem is a maintained fork of [File Browser](https://github.com/filebrowser/filebrowser), archived upstream on 2026-09-01. We keep it alive with security fixes and small UX improvements.*
+### Sua nuvem, no seu servidor.
 
-## Origem
+Gerenciador de arquivos web **self-hosted** em um único binário.<br>
+Navegue, envie, baixe, compartilhe e edite seus arquivos pelo navegador —<br>
+sem depender de nenhum serviço de terceiros.
 
-O MinhaNuvem é um fork mantido do [File Browser](https://github.com/filebrowser/filebrowser), criado por [Henrique Dias](https://hacdias.com/2026/07/28/filebrowser/). O projeto original foi arquivado em 1º de setembro de 2026, sem novas versões ou correções de segurança. Como usamos ele em produção, assumimos a manutenção: varredura semanal de CVEs públicos, correções aplicadas no fork e binário compilado a partir do código auditado.
+<br>
 
-Todo o crédito pela base é do projeto original e seus contribuidores. A licença continua [Apache-2.0](LICENSE).
+[![Licença](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue?style=for-the-badge)](LICENSE)
+[![Go](https://img.shields.io/badge/Go-backend-00ADD8?style=for-the-badge&logo=go&logoColor=white)](https://go.dev)
+[![Vue](https://img.shields.io/badge/Vue-frontend-4FC08D?style=for-the-badge&logo=vuedotjs&logoColor=white)](https://vuejs.org)
+[![Fork mantido](https://img.shields.io/badge/fork-mantido-orange?style=for-the-badge)](#origem)
 
-## O que o fork já corrigiu
+<br>
 
-- **CVE-2026-90929** — upload que falha não apaga mais diretório recursivamente
-- **CVE-2026-90928** — conversão de legendas (.srt/.ass) com limite de tamanho (anti-DoS de memória)
-- **CVE-2026-90927** — WebSocket de comando com limite de leitura e checagem de permissão antes de ler
-- **CVE-2026-90930** — regras de caminho reaplicadas no destino resolvido de symlinks
-- **GHSA-8q5j-8wcr-8v2v** — download em arquivo (zip/tar) pula arquivos não-regulares em vez de travar
-- **Logout revoga o token** no servidor (antes ele continuava válido até expirar)
-- **Rate-limit de login** — 5 falhas por minuto por IP → `429` com `Retry-After`
-- **Editor sem CDN** — o Ace é empacotado no build, nada de código de terceiro na página logada
-- **Dependências atualizadas** — Go e frontend (60 vulnerabilidades do frontend → 0)
-- **Feedback imediato de upload** — o card de escolha fecha na hora, o progresso aparece antes da preparação e a fila de envio é visível, mesmo com pastas gigantes
+[Recursos](#-recursos) · [Segurança](#-segurança) · [Instalação](#-instalação) · [Origem](#-origem)
 
-## Recursos
+</div>
 
-- Interface web responsiva, em português e vários outros idiomas
-- Upload de arquivos e pastas inteiras, com retomada (TUS) e progresso em tempo real
-- Download de pastas como zip/tar, compartilhamento por link
-- Editor de texto e código embutido, pré-visualização de imagens, vídeo, áudio e PDF
-- Usuários e permissões por pasta, escopo por usuário
-- Binário único, sem banco de dados externo (BoltDB embutido)
-- Funciona atrás de proxy reverso (Caddy, nginx) com HTTPS
+---
 
-## Instalação
+## ✨ Recursos
+
+| | |
+|---|---|
+| 📁 **Arquivos e pastas** | Upload de arquivos e pastas inteiras, com retomada (TUS) e progresso em tempo real |
+| ⚡ **Feedback imediato** | O envio aparece na tela na hora, mesmo com pastas gigantes |
+| 🔗 **Compartilhamento** | Links públicos para arquivos e pastas, download como zip/tar |
+| ✏️ **Editor embutido** | Texto e código direto no navegador, sem carregar código de CDN |
+| 🖼️ **Pré-visualização** | Imagens, vídeo, áudio e PDF |
+| 👥 **Usuários e permissões** | Escopo e permissões por usuário e por pasta |
+| 📦 **Binário único** | Sem banco de dados externo — BoltDB embutido |
+| 🌐 **Multilíngue** | Interface em português e vários outros idiomas |
+
+## 🔒 Segurança
+
+Este fork existe porque o projeto original foi arquivado — e painel exposto sem correção de CVE é convite. O que já foi corrigido aqui:
+
+| Correção | O que era |
+|---|---|
+| **CVE-2026-90929** | Upload que falha apagava diretório recursivamente |
+| **CVE-2026-90928** | Legenda (.srt/.ass) carregava o arquivo inteiro na RAM (DoS) |
+| **CVE-2026-90927** | WebSocket de comando lia mensagem sem limite (DoS) |
+| **CVE-2026-90930** | Symlink dentro do escopo furava regras de caminho |
+| **GHSA-8q5j-8wcr-8v2v** | Download em zip/tar travava para sempre em named pipe |
+| **Logout revoga token** | Antes o token seguia válido até expirar |
+| **Rate-limit de login** | 5 falhas/min por IP → `429` com `Retry-After` |
+| **Editor sem CDN** | Nada de código de terceiro na página logada |
+| **Dependências em dia** | Go e frontend atualizados (60 vulns → 0) |
+
+> [!WARNING]
+> **Não exponha sem HTTPS e autenticação na frente.** Use um proxy reverso (Caddy/nginx) com TLS, mantenha o cadastro de usuários desligado se o servidor for só seu e desligue a execução de comandos (`exec`) se não precisar dela.
+
+Varredura de CVEs públicos roda **toda semana**; correções entram no fork assim que são publicadas.
+
+## 🚀 Instalação
 
 ### Compilar do código-fonte
 
-Requer Go e Node/pnpm:
+Requer [Go](https://go.dev) e Node/pnpm:
 
 ```bash
 git clone https://github.com/minhaentrega-dev/minhanuvem.git
@@ -54,17 +78,22 @@ go build -o minhanuvem .
 ./minhanuvem -r /caminho/dos/arquivos -p 8080
 ```
 
-Na primeira execução, configure o usuário administrador com `minhanuvem config` / `minhanuvem users` e troque qualquer senha padrão imediatamente.
+Na primeira execução, configure o administrador com `minhanuvem config` / `minhanuvem users` e troque qualquer senha padrão imediatamente.
 
-## Segurança
+## 🌱 Origem
 
-- **Não exponha sem HTTPS e autenticação na frente.** Use um proxy reverso (Caddy/nginx) com TLS.
-- Mantenha o cadastro de usuários (signup) desligado se o servidor for só seu.
-- Desligue a execução de comandos (`exec`) se não precisar dela.
-- Atualize com frequência: este fork recebe correções de CVE assim que são publicadas.
+O MinhaNuvem é um fork mantido do [File Browser](https://github.com/filebrowser/filebrowser), criado por [Henrique Dias](https://hacdias.com/2026/07/28/filebrowser/). O projeto original foi **arquivado em 1º de setembro de 2026**, sem novas versões ou correções de segurança.
 
-Encontrou uma vulnerabilidade? Abra uma issue no repositório (sem detalhes exploráveis) ou entre em contato com os mantenedores.
+Como usamos ele em produção, assumimos a manutenção: varredura semanal de CVEs, correções aplicadas no fork e binário compilado a partir do código auditado.
 
-## Licença
+Todo o crédito pela base é do projeto original e de seus contribuidores. 🙏
+
+> *MinhaNuvem is a maintained fork of File Browser, archived upstream on 2026-09-01. We keep it alive with security fixes and small UX improvements.*
+
+## 📄 Licença
 
 [Apache-2.0](LICENSE), a mesma do projeto original.
+
+<div align="center">
+<sub>Feito e mantido pela <b>Minha Entrega Tecnologia</b> · Itabaiana, Sergipe 🇧🇷</sub>
+</div>
