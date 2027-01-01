@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { checkConflict } from "@/utils/upload";
+import { checkConflict, existingTopDirs } from "@/utils/upload";
 import { files as api } from "@/api";
 
 vi.mock("@/api", () => ({
@@ -129,52 +129,6 @@ describe("checkConflict", () => {
     expect(api.fetchAll).not.toHaveBeenCalled();
   });
 
-  // Pasta já existente: varre só ela (não a árvore inteira do destino) e
-  // continua detectando conflito aninhado.
-  it("walks only the existing top folder for a nested upload", async () => {
-    mockListing([
-      {
-        path: "/target/folder",
-        name: "folder",
-        size: 0,
-        modified: "2026-06-04T00:00:00Z",
-        isDir: true,
-      },
-      {
-        path: "/target/unrelated",
-        name: "unrelated",
-        size: 0,
-        modified: "2026-06-04T00:00:00Z",
-        isDir: true,
-      },
-    ]);
-    mockRecursiveListing([
-      {
-        path: "/target/folder/file.txt",
-        name: "file.txt",
-        size: 10,
-        modified: "2026-06-04T00:00:00Z",
-        isDir: false,
-      },
-    ]);
-
-    const conflicts = await checkConflict(
-      [
-        {
-          name: "file.txt",
-          size: 12,
-          isDir: false,
-          fullPath: "folder/file.txt",
-        },
-      ],
-      "/files/target/"
-    );
-
-    expect(api.fetchAll).toHaveBeenCalledTimes(1);
-    expect(api.fetchAll).toHaveBeenCalledWith("/files/target/folder/");
-    expect(conflicts).toHaveLength(1);
-  });
-
   // Regression for #5957: names with encodable characters (spaces, "#",
   // non-ASCII) were keyed by the URL-encoded `to` value and never matched the
   // server's raw path, so the conflict modal was skipped and the backend
@@ -219,71 +173,6 @@ describe("checkConflict", () => {
     );
 
     expect(conflicts).toHaveLength(0);
-  });
-
-  it("detects nested conflicts for folder uploads via fullPath", async () => {
-    mockExistingFolder();
-    mockRecursiveListing([
-      {
-        path: "/target/folder",
-        name: "folder",
-        size: 0,
-        modified: "2026-06-04T00:00:00Z",
-        isDir: true,
-      },
-      {
-        path: "/target/folder/nested file.txt",
-        name: "nested file.txt",
-        size: 10,
-        modified: "2026-06-04T00:00:00Z",
-        isDir: false,
-      },
-    ]);
-
-    const files = [
-      { name: "folder", size: 0, isDir: true, fullPath: "folder" },
-      {
-        name: "nested file.txt",
-        size: 12,
-        isDir: false,
-        fullPath: "folder/nested file.txt",
-      },
-    ];
-
-    const conflicts = await checkConflict(files, "/files/target/");
-
-    expect(conflicts).toHaveLength(1);
-    expect(conflicts[0].name).toBe("/target/folder/nested file.txt");
-  });
-
-  // The "upload folder" file input pushes only files (with a relative
-  // fullPath) and no directory entries. Conflict detection must still find a
-  // nested file even though its parent folder is not in the upload list.
-  it("detects nested conflicts when no directory entries are present", async () => {
-    mockExistingFolder();
-    mockRecursiveListing([
-      {
-        path: "/target/folder/deep/file.txt",
-        name: "file.txt",
-        size: 10,
-        modified: "2026-06-04T00:00:00Z",
-        isDir: false,
-      },
-    ]);
-
-    const files = [
-      {
-        name: "file.txt",
-        size: 12,
-        isDir: false,
-        fullPath: "folder/deep/file.txt",
-      },
-    ];
-
-    const conflicts = await checkConflict(files, "/files/target/");
-
-    expect(conflicts).toHaveLength(1);
-    expect(conflicts[0].name).toBe("/target/folder/deep/file.txt");
   });
 
   // Copy/move only needs the target directory's direct children. A recursive
@@ -378,32 +267,6 @@ describe("checkConflict", () => {
     expect(conflicts).toHaveLength(1);
   });
 
-  it("detects nested conflicts for backslash-separated server paths (Windows)", async () => {
-    mockExistingFolder();
-    mockRecursiveListing([
-      {
-        path: "\\target\\folder\\nested file.txt",
-        name: "nested file.txt",
-        size: 10,
-        modified: "2026-06-04T00:00:00Z",
-        isDir: false,
-      },
-    ]);
-
-    const files = [
-      {
-        name: "nested file.txt",
-        size: 12,
-        isDir: false,
-        fullPath: "folder/nested file.txt",
-      },
-    ];
-
-    const conflicts = await checkConflict(files, "/files/target/");
-
-    expect(conflicts).toHaveLength(1);
-  });
-
   it.each([
     ["forward slashes", "/target/My SubDir/file.txt"],
     ["Windows backslashes", "\\target\\My SubDir\\file.txt"],
@@ -429,34 +292,6 @@ describe("checkConflict", () => {
       expect(conflicts[0].name).toBe("/target/My SubDir/file.txt");
     }
   );
-
-  it("detects nested folder-upload conflicts below an encoded destination path", async () => {
-    mockExistingFolder();
-    mockRecursiveListing([
-      {
-        path: "\\target\\My SubDir\\folder\\nested file.txt",
-        name: "nested file.txt",
-        size: 10,
-        modified: "2026-06-04T00:00:00Z",
-        isDir: false,
-      },
-    ]);
-
-    const conflicts = await checkConflict(
-      [
-        {
-          name: "nested file.txt",
-          size: 12,
-          isDir: false,
-          fullPath: "folder/nested file.txt",
-        },
-      ],
-      "/files/target/My%20SubDir/"
-    );
-
-    expect(conflicts).toHaveLength(1);
-    expect(conflicts[0].name).toBe("/target/My SubDir/folder/nested file.txt");
-  });
 
   it("leaves malformed destination path segments unchanged", async () => {
     mockListing([
@@ -508,5 +343,50 @@ describe("checkConflict", () => {
     );
 
     expect(conflicts).toHaveLength(0);
+  });
+
+  // Pasta já existente NÃO dispara varredura recursiva: com 104 mil
+  // arquivos num mount rclone isso congelava o upload antes do 1º byte.
+  // Conflito aninhado é resolvido pela política (pular/sobrescrever)
+  // + 409 por arquivo durante o envio.
+  it("never walks the tree for a nested upload into an existing folder", async () => {
+    mockExistingFolder();
+    const conflicts = await checkConflict(
+      [
+        {
+          name: "file.txt",
+          size: 12,
+          isDir: false,
+          fullPath: "folder/file.txt",
+        },
+      ],
+      "/files/target/"
+    );
+    expect(conflicts).toHaveLength(0);
+    expect(api.fetchAll).not.toHaveBeenCalled();
+    expect(api.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("existingTopDirs reports only existing top folders, one listing", async () => {
+    mockListing([
+      {
+        path: "/target/folder",
+        name: "folder",
+        size: 0,
+        modified: "2026-06-04T00:00:00Z",
+        isDir: true,
+      },
+      {
+        path: "/target/file.txt",
+        name: "file.txt",
+        size: 1,
+        modified: "2026-06-04T00:00:00Z",
+        isDir: false,
+      },
+    ]);
+    await expect(
+      existingTopDirs("/files/target/", ["folder", "file.txt", "nope"])
+    ).resolves.toEqual(["folder"]);
+    expect(api.fetchAll).not.toHaveBeenCalled();
   });
 });

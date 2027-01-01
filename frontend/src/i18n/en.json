@@ -163,7 +163,7 @@
     "show": "Show",
     "size": "Size",
     "upload": "Upload",
-    "preparingUpload": "Preparing {files} files...",
+    "preparingUpload": "Preparing {count} of {total} files...",
     "uploadFiles": "Uploading {files} files...",
     "uploadMessage": "Select an option to upload.",
     "optionalPassword": "Optional password",
@@ -180,7 +180,13 @@
     "skip": "Skip",
     "forbiddenError": "Forbidden Error",
     "currentPassword": "Your password",
-    "currentPasswordMessage": "Enter your password to validate this action."
+    "currentPasswordMessage": "Enter your password to validate this action.",
+    "preparingUploadUnknown": "Preparing {count} files...",
+    "folderExistsTitle": "Folder already exists",
+    "folderExistsMessage": "\"{names}\" already exists here. Skip files that are already there, or overwrite them?",
+    "folderExistsSkip": "Skip existing",
+    "folderExistsOverwrite": "Overwrite",
+    "uploadSummary": "{done} sent · {skipped} skipped · {failed} failed"
   },
   "search": {
     "images": "Images",

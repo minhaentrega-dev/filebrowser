@@ -3,7 +3,7 @@
     v-if="
       uploadStore.preparing !== null ||
       uploadStore.activeUploads.size > 0 ||
-      uploadStore.queuedUploads.length > 0 ||
+      uploadStore.queuedCount > 0 ||
       uploadStore.pendingResume.length > 0
     "
     class="upload-files"
@@ -14,9 +14,7 @@
         <h2>
           {{
             uploadStore.preparing !== null
-              ? $t("prompts.preparingUpload", {
-                  files: uploadStore.preparing.count,
-                })
+              ? preparingText
               : $t("prompts.uploadFiles", {
                   files: uploadStore.pendingUploadCount,
                 })
@@ -42,10 +40,10 @@
         </button>
       </div>
       <div class="upload-info">
-      <div class="upload-speed">{{ speedText }}/s</div>
-      <div class="upload-eta">{{ formattedETA }} remaining</div>
-      <div class="upload-percentage">{{ sentPercent }}% Completed</div>
-      <div class="upload-fraction">
+        <div class="upload-speed">{{ speedText }}/s</div>
+        <div class="upload-eta">{{ formattedETA }} remaining</div>
+        <div class="upload-percentage">{{ sentPercent }}% Completed</div>
+        <div class="upload-fraction">
           {{ sentMbytes }} /
           {{ totalMbytes }}
         </div>
@@ -53,12 +51,19 @@
 
       <div
         class="resume-box"
-        v-if="uploadStore.pendingResume.length > 0 && uploadStore.activeUploads.size === 0 && uploadStore.queuedUploads.length === 0"
+        v-if="
+          uploadStore.pendingResume.length > 0 &&
+          uploadStore.activeUploads.size === 0 &&
+          uploadStore.queuedCount === 0
+        "
       >
         <p>
-          <strong>{{ uploadStore.pendingResume.length }} envio(s) interrompido(s)</strong>
-          — selecione os mesmos arquivos ou a mesma pasta e o envio continua
-          de onde parou.
+          <strong
+            >{{ uploadStore.pendingResume.length }} envio(s)
+            interrompido(s)</strong
+          >
+          — selecione os mesmos arquivos ou a mesma pasta e o envio continua de
+          onde parou.
         </p>
         <div class="resume-actions">
           <label class="button">
@@ -71,7 +76,10 @@
               @change="onResumeFiles"
             />
           </label>
-          <button class="button button--flat" @click="uploadStore.dismissResume()">
+          <button
+            class="button button--flat"
+            @click="uploadStore.dismissResume()"
+          >
             Descartar
           </button>
         </div>
@@ -100,11 +108,7 @@
         <div class="file" v-if="uploadStore.preparing !== null">
           <div class="file-name">
             <i class="material-icons">hourglass_top</i>
-            {{
-              $t("prompts.preparingUpload", {
-                files: uploadStore.preparing.count,
-              })
-            }}
+            {{ preparingText }}
           </div>
           <div class="file-progress preparing"><div></div></div>
         </div>
@@ -121,10 +125,10 @@
         </div>
         <div
           class="file queued"
-          v-if="uploadStore.queuedUploads.length > queuedPreview.length"
+          v-if="uploadStore.queuedCount > queuedPreview.length"
         >
           <div class="file-name">
-            +{{ uploadStore.queuedUploads.length - queuedPreview.length }}
+            +{{ uploadStore.queuedCount - queuedPreview.length }}
           </div>
         </div>
       </div>
@@ -141,7 +145,7 @@ import buttons from "@/utils/buttons";
 import { useI18n } from "vue-i18n";
 import { partial } from "filesize";
 
-const { t } = useI18n({});
+const { t } = useI18n();
 
 const open = ref<boolean>(false);
 const speed = ref<number>(0);
@@ -156,8 +160,6 @@ const onResumeFiles = (event: Event) => {
   input.value = "";
 };
 
-
-
 const { sentBytes, totalBytes } = storeToRefs(uploadStore);
 
 const byteToMbyte = partial({ exponent: 2 });
@@ -171,7 +173,15 @@ const sentPercent = computed(() =>
 
 // Renderizar milhares de linhas da fila travaria a UI justamente na pasta
 // grande; mostra as próximas e resume o resto em "+N".
-const queuedPreview = computed(() => uploadStore.queuedUploads.slice(0, 10));
+const queuedPreview = computed(() => uploadStore.queuedPreview);
+
+const preparingText = computed(() => {
+  const p = uploadStore.preparing;
+  if (p === null) return "";
+  return p.total > 0
+    ? t("prompts.preparingUpload", { count: p.count, total: p.total })
+    : t("prompts.preparingUploadUnknown", { count: p.count });
+});
 
 watch(
   () => uploadStore.preparing,
@@ -306,11 +316,16 @@ const abortAll = () => {
 }
 @keyframes preparing-slide {
   from {
-    margin-left: 0;
+    transform: translateX(0);
   }
   to {
-    margin-left: 60%;
+    transform: translateX(150%);
   }
+}
+.upload-summary {
+  padding: 0 1em 0.5em;
+  font-size: 0.85em;
+  opacity: 0.8;
 }
 .file.queued {
   opacity: 0.6;

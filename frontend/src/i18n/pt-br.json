@@ -161,7 +161,7 @@
     "show": "Mostrar",
     "size": "Tamanho",
     "upload": "Enviar",
-    "preparingUpload": "Preparando {files} arquivos...",
+    "preparingUpload": "Preparando {count} de {total} arquivos...",
     "uploadFiles": "Enviando {files} arquivos...",
     "uploadMessage": "Selecione uma opção para enviar.",
     "optionalPassword": "Senha opcional",
@@ -178,7 +178,13 @@
     "skip": "Skip",
     "forbiddenError": "Forbidden Error",
     "currentPassword": "Your password",
-    "currentPasswordMessage": "Enter your password to validate this action."
+    "currentPasswordMessage": "Enter your password to validate this action.",
+    "preparingUploadUnknown": "Preparando {count} arquivos...",
+    "folderExistsTitle": "A pasta já existe",
+    "folderExistsMessage": "\"{names}\" já existe aqui. Pular os arquivos que já estão lá ou sobrescrever?",
+    "folderExistsSkip": "Pular existentes",
+    "folderExistsOverwrite": "Sobrescrever",
+    "uploadSummary": "{done} enviados · {skipped} pulados · {failed} falharam"
   },
   "search": {
     "images": "Imagens",

@@ -29,6 +29,7 @@ import Upload from "./Upload.vue";
 import DiscardEditorChanges from "./DiscardEditorChanges.vue";
 import ResolveConflict from "./ResolveConflict.vue";
 import CurrentPassword from "./CurrentPassword.vue";
+import FolderExists from "./FolderExists.vue";
 
 const layoutStore = useLayoutStore();
 
@@ -52,6 +53,7 @@ const components = new Map<string, any>([
   ["discardEditorChanges", DiscardEditorChanges],
   ["resolve-conflict", ResolveConflict],
   ["current-password", CurrentPassword],
+  ["folder-exists", FolderExists],
 ]);
 
 const modal = computed(() => {

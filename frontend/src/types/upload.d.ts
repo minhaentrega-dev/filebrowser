@@ -4,6 +4,7 @@ type Upload = {
   file: File | null;
   type: ResourceType;
   overwrite: boolean;
+  skipExisting?: boolean;
   totalBytes: number;
   sentBytes: number;
   rawProgress: {

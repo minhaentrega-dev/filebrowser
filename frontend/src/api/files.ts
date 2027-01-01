@@ -167,10 +167,14 @@ async function postResources(
     request.onload = () => {
       if (request.status === 200) {
         resolve(request.responseText);
-      } else if (request.status === 409) {
-        reject(new Error(request.status.toString()));
       } else {
-        reject(new Error(request.responseText));
+        const err = new Error(
+          request.status === 409
+            ? request.status.toString()
+            : request.responseText
+        ) as Error & { status?: number };
+        err.status = request.status;
+        reject(err);
       }
     };
 
