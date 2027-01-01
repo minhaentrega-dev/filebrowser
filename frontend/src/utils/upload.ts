@@ -26,18 +26,39 @@ type ServerConflictEntry = {
   name: string;
   size: number;
   modified: string;
+  isDir?: boolean;
 };
 
 async function fetchConflictEntries(
   basePath: string,
+  files: UploadList,
   recursive: boolean
 ): Promise<ServerConflictEntry[]> {
-  if (recursive) {
-    return await api.fetchAll(basePath);
-  }
-
   const destination = await api.fetch(basePath);
-  return destination.items ?? [];
+  const items: ServerConflictEntry[] = destination.items ?? [];
+  if (!recursive) return items;
+
+  // Só varre recursivamente as pastas de topo que JÁ existem no destino.
+  // Pasta nova (caso comum) não pode conflitar abaixo dela, então dispensa
+  // a varredura da árvore inteira do destino — que num destino grande
+  // (ex.: mount rclone) segurava o início do upload por muito tempo.
+  const topSegments = new Set(
+    files
+      .map((file) => conflictKey(file).split("/")[0])
+      .filter((segment) => segment.length > 0)
+  );
+  const existingDirs = items.filter(
+    (item) => item.isDir && topSegments.has(item.name)
+  );
+  if (existingDirs.length === 0) return items;
+
+  const base = basePath.endsWith("/") ? basePath : basePath + "/";
+  const nested = await Promise.all(
+    existingDirs.map((dir) =>
+      api.fetchAll(base + encodeURIComponent(dir.name) + "/")
+    )
+  );
+  return items.concat(...nested);
 }
 
 /**
@@ -116,7 +137,7 @@ export async function checkConflict(
 
   let serverEntries: ServerConflictEntry[];
   try {
-    serverEntries = await fetchConflictEntries(basePath, recursive);
+    serverEntries = await fetchConflictEntries(basePath, files, recursive);
   } catch {
     // The destination doesn't exist yet, so nothing can conflict.
     return [];
@@ -148,7 +169,43 @@ export async function checkConflict(
   return conflicts;
 }
 
-export function scanFiles(dt: DataTransfer): Promise<UploadList | FileList> {
+const yieldToUI = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/**
+ * Monta a lista de upload a partir do seletor de arquivos em lotes,
+ * cedendo a thread pra UI entre eles: pasta com dezenas de milhares de
+ * arquivos não trava a tela nem atrasa o feedback visual.
+ */
+export async function collectUploadFiles(
+  files: FileList,
+  onProgress?: (count: number, totalBytes: number) => void
+): Promise<UploadList> {
+  const folderUpload = !!files[0]?.webkitRelativePath;
+  const uploadFiles: UploadList = [];
+  let totalBytes = 0;
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    totalBytes += file.size;
+    uploadFiles.push({
+      file,
+      name: file.name,
+      size: file.size,
+      isDir: false,
+      fullPath: folderUpload ? file.webkitRelativePath : undefined,
+    });
+    if ((i + 1) % 500 === 0) {
+      onProgress?.(uploadFiles.length, totalBytes);
+      await yieldToUI();
+    }
+  }
+  onProgress?.(uploadFiles.length, totalBytes);
+  return uploadFiles;
+}
+
+export function scanFiles(
+  dt: DataTransfer,
+  onProgress?: (count: number) => void
+): Promise<UploadList | FileList> {
   return new Promise((resolve) => {
     let reading = 0;
     const contents: UploadList = [];
@@ -184,6 +241,7 @@ export function scanFiles(dt: DataTransfer): Promise<UploadList | FileList> {
             isDir: false,
             fullPath: `${directory}${file.name}`,
           });
+          if (contents.length % 100 === 0) onProgress?.(contents.length);
 
           if (reading === 0) {
             resolve(contents);

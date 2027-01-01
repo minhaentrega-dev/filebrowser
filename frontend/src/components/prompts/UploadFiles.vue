@@ -1,6 +1,10 @@
 <template>
   <div
-    v-if="uploadStore.activeUploads.size > 0"
+    v-if="
+      uploadStore.preparing !== null ||
+      uploadStore.activeUploads.size > 0 ||
+      uploadStore.queuedUploads.length > 0
+    "
     class="upload-files"
     v-bind:class="{ closed: !open }"
   >
@@ -8,9 +12,13 @@
       <div class="card-title">
         <h2>
           {{
-            $t("prompts.uploadFiles", {
-              files: uploadStore.pendingUploadCount,
-            })
+            uploadStore.preparing !== null
+              ? $t("prompts.preparingUpload", {
+                  files: uploadStore.preparing.count,
+                })
+              : $t("prompts.uploadFiles", {
+                  files: uploadStore.pendingUploadCount,
+                })
           }}
         </h2>
         <div class="upload-info">
@@ -62,6 +70,36 @@
             ></div>
           </div>
         </div>
+        <div class="file" v-if="uploadStore.preparing !== null">
+          <div class="file-name">
+            <i class="material-icons">hourglass_top</i>
+            {{
+              $t("prompts.preparingUpload", {
+                files: uploadStore.preparing.count,
+              })
+            }}
+          </div>
+          <div class="file-progress preparing"><div></div></div>
+        </div>
+        <div
+          class="file queued"
+          v-for="upload in queuedPreview"
+          :key="'q-' + upload.path"
+          :aria-label="upload.name"
+        >
+          <div class="file-name">
+            <i class="material-icons">schedule</i> {{ upload.name }}
+          </div>
+          <div class="file-progress"><div style="width: 0%"></div></div>
+        </div>
+        <div
+          class="file queued"
+          v-if="uploadStore.queuedUploads.length > queuedPreview.length"
+        >
+          <div class="file-name">
+            +{{ uploadStore.queuedUploads.length - queuedPreview.length }}
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -91,7 +129,20 @@ const byteToMbyte = partial({ exponent: 2 });
 const byteToKbyte = partial({ exponent: 1 });
 
 const sentPercent = computed(() =>
-  ((uploadStore.sentBytes / uploadStore.totalBytes) * 100).toFixed(2)
+  uploadStore.totalBytes === 0
+    ? "0.00"
+    : ((uploadStore.sentBytes / uploadStore.totalBytes) * 100).toFixed(2)
+);
+
+// Renderizar milhares de linhas da fila travaria a UI justamente na pasta
+// grande; mostra as próximas e resume o resto em "+N".
+const queuedPreview = computed(() => uploadStore.queuedUploads.slice(0, 20));
+
+watch(
+  () => uploadStore.preparing,
+  (preparing) => {
+    if (preparing !== null) open.value = true;
+  }
 );
 
 const sentMbytes = computed(() => byteToMbyte(uploadStore.sentBytes));
@@ -214,6 +265,21 @@ const abortAll = () => {
 </script>
 
 <style scoped>
+.file-progress.preparing > div {
+  width: 40%;
+  animation: preparing-slide 1.2s ease-in-out infinite alternate;
+}
+@keyframes preparing-slide {
+  from {
+    margin-left: 0;
+  }
+  to {
+    margin-left: 60%;
+  }
+}
+.file.queued {
+  opacity: 0.6;
+}
 .upload-info {
   min-width: 19ch;
   width: auto;

@@ -52,6 +52,12 @@ function moveItem(name: string, dest: string, size = 12) {
   };
 }
 
+function mockExistingFolder(name = "folder", path = `/target/${name}`) {
+  mockListing([
+    { path, name, size: 0, modified: "2026-06-04T00:00:00Z", isDir: true },
+  ]);
+}
+
 describe("checkConflict", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -93,12 +99,21 @@ describe("checkConflict", () => {
     expect(api.fetchAll).not.toHaveBeenCalled();
   });
 
-  // ...but a folder upload lands entries below the destination, so it still
-  // needs the recursive listing to see them.
-  it("walks the destination tree for a nested upload", async () => {
-    mockRecursiveListing([]);
+  // Pasta nova no destino: nada abaixo dela pode conflitar, então nenhuma
+  // varredura recursiva — era ela que segurava o início do upload em
+  // destino grande.
+  it("does not walk the tree when the uploaded folder is new", async () => {
+    mockListing([
+      {
+        path: "/target/other",
+        name: "other",
+        size: 0,
+        modified: "2026-06-04T00:00:00Z",
+        isDir: true,
+      },
+    ]);
 
-    await checkConflict(
+    const conflicts = await checkConflict(
       [
         {
           name: "file.txt",
@@ -110,8 +125,54 @@ describe("checkConflict", () => {
       "/files/target/"
     );
 
-    expect(api.fetchAll).toHaveBeenCalledWith("/files/target/");
-    expect(api.fetch).not.toHaveBeenCalled();
+    expect(conflicts).toHaveLength(0);
+    expect(api.fetchAll).not.toHaveBeenCalled();
+  });
+
+  // Pasta já existente: varre só ela (não a árvore inteira do destino) e
+  // continua detectando conflito aninhado.
+  it("walks only the existing top folder for a nested upload", async () => {
+    mockListing([
+      {
+        path: "/target/folder",
+        name: "folder",
+        size: 0,
+        modified: "2026-06-04T00:00:00Z",
+        isDir: true,
+      },
+      {
+        path: "/target/unrelated",
+        name: "unrelated",
+        size: 0,
+        modified: "2026-06-04T00:00:00Z",
+        isDir: true,
+      },
+    ]);
+    mockRecursiveListing([
+      {
+        path: "/target/folder/file.txt",
+        name: "file.txt",
+        size: 10,
+        modified: "2026-06-04T00:00:00Z",
+        isDir: false,
+      },
+    ]);
+
+    const conflicts = await checkConflict(
+      [
+        {
+          name: "file.txt",
+          size: 12,
+          isDir: false,
+          fullPath: "folder/file.txt",
+        },
+      ],
+      "/files/target/"
+    );
+
+    expect(api.fetchAll).toHaveBeenCalledTimes(1);
+    expect(api.fetchAll).toHaveBeenCalledWith("/files/target/folder/");
+    expect(conflicts).toHaveLength(1);
   });
 
   // Regression for #5957: names with encodable characters (spaces, "#",
@@ -161,6 +222,7 @@ describe("checkConflict", () => {
   });
 
   it("detects nested conflicts for folder uploads via fullPath", async () => {
+    mockExistingFolder();
     mockRecursiveListing([
       {
         path: "/target/folder",
@@ -198,6 +260,7 @@ describe("checkConflict", () => {
   // fullPath) and no directory entries. Conflict detection must still find a
   // nested file even though its parent folder is not in the upload list.
   it("detects nested conflicts when no directory entries are present", async () => {
+    mockExistingFolder();
     mockRecursiveListing([
       {
         path: "/target/folder/deep/file.txt",
@@ -316,6 +379,7 @@ describe("checkConflict", () => {
   });
 
   it("detects nested conflicts for backslash-separated server paths (Windows)", async () => {
+    mockExistingFolder();
     mockRecursiveListing([
       {
         path: "\\target\\folder\\nested file.txt",
@@ -367,6 +431,7 @@ describe("checkConflict", () => {
   );
 
   it("detects nested folder-upload conflicts below an encoded destination path", async () => {
+    mockExistingFolder();
     mockRecursiveListing([
       {
         path: "\\target\\My SubDir\\folder\\nested file.txt",

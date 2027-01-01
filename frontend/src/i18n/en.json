@@ -163,6 +163,7 @@
     "show": "Show",
     "size": "Size",
     "upload": "Upload",
+    "preparingUpload": "Preparing {files} files...",
     "uploadFiles": "Uploading {files} files...",
     "uploadMessage": "Select an option to upload.",
     "optionalPassword": "Optional password",
