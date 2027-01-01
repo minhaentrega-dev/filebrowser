@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/filebrowser/filebrowser/v2/files"
@@ -18,6 +19,15 @@ import (
 // maxPatchDrainBytes bounds how much of a rejected PATCH body is discarded to
 // keep the connection reusable. It comfortably covers a default-sized chunk;
 // beyond that the body is not worth reading just to throw away.
+var tusLocks sync.Map // map[string]*sync.Mutex
+
+func lockTusFile(path string) func() {
+	m, _ := tusLocks.LoadOrStore(path, &sync.Mutex{})
+	mu := m.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
 const maxPatchDrainBytes = 32 << 20 // 32MB
 
 // drainRequestBody discards what the client already put on the wire for a
@@ -216,6 +226,14 @@ func tusPatchUpload(w http.ResponseWriter, r *http.Request, d *data, cache Uploa
 		return http.StatusNotFound, nil
 	case err != nil:
 		return errToStatus(err), err
+	}
+
+	unlock := lockTusFile(file.RealPath())
+	defer unlock()
+
+	// Re-stat under the lock: a concurrent PATCH may have advanced the file.
+	if fresh, ferr := d.user.Fs.Stat(r.URL.Path); ferr == nil {
+		file.Size = fresh.Size()
 	}
 
 	uploadLength, err := cache.GetLength(file.RealPath())

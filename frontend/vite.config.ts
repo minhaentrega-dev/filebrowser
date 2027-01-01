@@ -1,9 +1,22 @@
 import path from "node:path";
+import fs from "node:fs";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import VueI18nPlugin from "@intlify/unplugin-vue-i18n/vite";
 import legacy from "@vitejs/plugin-legacy";
 import { compression } from "vite-plugin-compression2";
+
+const copyAce = {
+  name: "copy-ace",
+  closeBundle() {
+    const src = path.resolve(
+      __dirname,
+      "node_modules/ace-builds/src-min-noconflict"
+    );
+    const dst = path.resolve(__dirname, "dist/ace");
+    fs.cpSync(src, dst, { recursive: true });
+  },
+};
 
 const plugins = [
   vue(),
@@ -15,6 +28,7 @@ const plugins = [
     targets: ["defaults"],
   }),
   compression({ include: /\.js$/, deleteOriginalAssets: false }),
+  copyAce,
 ];
 
 const resolve = {

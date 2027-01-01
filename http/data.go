@@ -4,7 +4,11 @@ import (
 	"log"
 	"net/http"
 	gopath "path"
+	"path/filepath"
 	"strconv"
+	"strings"
+
+	"github.com/filebrowser/filebrowser/v2/files"
 
 	"github.com/tomasen/realip"
 
@@ -38,8 +42,61 @@ func (d *data) Check(path string) bool {
 	if d.user.HideDotfiles && rules.MatchHidden(d.rulePath(path)) {
 		return false
 	}
+	if !d.CheckRules(path) {
+		return false
+	}
+	// A symlink inside the scope may point at a path the rules deny.
+	// Re-apply the rules to the resolved target.
+	if resolved, ok := d.resolvedPath(path); ok && resolved != slashClean(path) {
+		if d.user.HideDotfiles && rules.MatchHidden(d.rulePath(resolved)) {
+			return false
+		}
+		if !d.CheckRules(resolved) {
+			return false
+		}
+	}
+	return true
+}
 
-	return d.CheckRules(path)
+// resolvedPath returns the virtual path a symlink chain ultimately points
+// to, resolving the nearest existing ancestor for paths not yet created.
+func (d *data) resolvedPath(path string) (string, bool) {
+	if d.user == nil || d.user.Fs == nil {
+		return "", false
+	}
+	base := files.BasePath(d.user.Fs)
+	if base == nil {
+		return "", false
+	}
+	root, err := base.RealPath("/")
+	if err != nil {
+		return "", false
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", false
+	}
+	real, err := base.RealPath(path)
+	if err != nil {
+		return "", false
+	}
+	rest := ""
+	for {
+		resolved, err := filepath.EvalSymlinks(real)
+		if err == nil {
+			rel, rerr := filepath.Rel(root, filepath.Join(resolved, rest))
+			if rerr != nil || strings.HasPrefix(rel, "..") {
+				return "", false
+			}
+			return "/" + filepath.ToSlash(rel), true
+		}
+		parent := filepath.Dir(real)
+		if parent == real {
+			return "", false
+		}
+		rest = filepath.Join(filepath.Base(real), rest)
+		real = parent
+	}
 }
 
 // CheckRules reports whether the global and user rules allow path. Unlike
