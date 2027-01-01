@@ -10,6 +10,7 @@ import (
 	"github.com/filebrowser/filebrowser/v2/files"
 	"github.com/filebrowser/filebrowser/v2/settings"
 	"github.com/filebrowser/filebrowser/v2/storage"
+	"github.com/filebrowser/filebrowser/v2/vault"
 )
 
 type modifyRequest struct {
@@ -81,6 +82,42 @@ func NewHandler(
 	api.Handle("/jobs", monkey(jobMgr.listHandler(), "")).Methods("GET")
 	api.Handle("/jobs/{id:[0-9a-f]+}", monkey(jobMgr.getHandler(), "")).Methods("GET")
 	jobMgr.resume() // retoma operações interrompidas por restart
+
+	// Cofre gerenciado pelo painel (MinhaNuvem): montagem rclone +
+	// provedores. Desligado quando VaultStatePath está vazio.
+	var vaultMgr *vault.Manager
+	if server.VaultStatePath != "" {
+		mgr, err := vault.New(vault.Config{
+			Root:       server.Root,
+			StatePath:  server.VaultStatePath,
+			RunDir:     server.VaultRunDir,
+			CacheDir:   server.VaultCacheDir,
+			RcloneBin:  server.VaultRcloneBin,
+			Bootstrap:  server.VaultBootstrap,
+			AutoLockAt: server.VaultRunDir + "/autolock-at",
+		})
+		if err != nil {
+			return nil, err
+		}
+		vaultMgr = mgr
+		activeVault = mgr
+		mgr.ActivityFunc = func() bool {
+			jobMgr.mu.Lock()
+			defer jobMgr.mu.Unlock()
+			return len(jobMgr.active) > 0
+		}
+		mgr.Start()
+	}
+	api.Handle("/vault/status", monkey(vaultStatusHandler(vaultMgr), "")).Methods("GET")
+	api.Handle("/vault/unlock", monkey(vaultUnlockHandler(vaultMgr), "")).Methods("POST")
+	api.Handle("/vault/lock", monkey(vaultLockHandler(vaultMgr), "")).Methods("POST")
+	api.Handle("/vault/remount", monkey(vaultRemountHandler(vaultMgr), "")).Methods("POST")
+	api.Handle("/vault/settings", monkey(vaultSettingsHandler(vaultMgr), "")).Methods("PUT")
+	api.Handle("/vault/providers", monkey(vaultProvidersListHandler(vaultMgr), "")).Methods("GET")
+	api.Handle("/vault/providers", monkey(vaultProviderCreateHandler(vaultMgr), "")).Methods("POST")
+	api.Handle("/vault/providers/test", monkey(vaultProviderTestHandler(vaultMgr), "")).Methods("POST")
+	api.Handle("/vault/providers/{id}", monkey(vaultProviderUpdateHandler(vaultMgr), "")).Methods("PUT")
+	api.Handle("/vault/providers/{id}", monkey(vaultProviderDeleteHandler(vaultMgr), "")).Methods("DELETE")
 
 	api.Handle("/trash", monkey(jobMgr.trashListHandler(), "")).Methods("GET")
 	api.Handle("/trash/delete", monkey(jobMgr.trashDeleteHandler(), "")).Methods("POST")

@@ -88,6 +88,15 @@ type Server struct {
 	TokenExpirationTime    string `json:"tokenExpirationTime"`
 	FollowExternalSymlinks bool   `json:"followExternalSymlinks"`
 
+	// Cofre gerenciado pelo painel (MinhaNuvem): quando VaultStatePath
+	// está setado, o painel gerencia a montagem rclone do cofre e dos
+	// provedores. VaultRunDir é tmpfs (config só existe desbloqueado).
+	VaultStatePath string `json:"vaultStatePath,omitempty"`
+	VaultRunDir    string `json:"vaultRunDir,omitempty"`
+	VaultCacheDir  string `json:"vaultCacheDir,omitempty"`
+	VaultBootstrap string `json:"vaultBootstrap,omitempty"`
+	VaultRcloneBin string `json:"vaultRcloneBin,omitempty"`
+
 	// CaseInsensitiveFs is detected from Root at startup rather than
 	// configured, and tells the rule checker to match paths case-insensitively.
 	// It is never persisted.

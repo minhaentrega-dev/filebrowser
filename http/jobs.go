@@ -381,6 +381,9 @@ func (m *jobManager) createHandler() handleFunc {
 			it.Error = ""
 			it.Permanent = false // exclusão definitiva é só interna (lixeira)
 			it.TrashID = ""
+			if req.Action != jobs.ActionCopy && isProtectedMountPath(it.Src) {
+				return http.StatusForbidden, errors.New("pasta de provedor conectado: desconecte em Configurações > Cofre e provedores")
+			}
 			dst, status, err := validateJobItem(d, req.Action, it, false)
 			if err != nil {
 				return status, err

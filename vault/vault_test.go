@@ -1,0 +1,176 @@
+package vault
+
+import (
+	"encoding/base64"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// fakeRclone cria um script que finge ser o rclone: "lsd" sempre ok,
+// "mount" cria o marcador .minhanuvem-mounted e fica vivo.
+func fakeRclone(t *testing.T, dir string) string {
+	t.Helper()
+	script := filepath.Join(dir, "rclone-fake")
+	content := `#!/bin/sh
+# args: --config X <cmd> ...
+shift 2
+cmd="$1"; shift
+case "$cmd" in
+  lsd) echo "          -1 2027-01-01 00:00:00        -1 pasta"; exit 0 ;;
+  mount)
+    remote="$1"; mp="$2"
+    mkdir -p "$mp"
+    touch "$mp/.minhanuvem-mounted"
+    trap 'rm -f "$mp/.minhanuvem-mounted"; exit 0' TERM INT
+    while true; do sleep 1; done
+    ;;
+esac
+exit 0
+`
+	if err := os.WriteFile(script, []byte(content), 0755); err != nil {
+		t.Fatal(err)
+	}
+	return script
+}
+
+func setupManager(t *testing.T) (*Manager, string) {
+	t.Helper()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "drive")
+	runDir := filepath.Join(dir, "run")
+	os.MkdirAll(root, 0700)
+	mountpointChecker = func(path string) bool {
+		_, err := os.Stat(filepath.Join(path, ".minhanuvem-mounted"))
+		return err == nil
+	}
+	t.Cleanup(func() { mountpointChecker = nil })
+
+	// Estado prévio: verificador pra senha "certa" + provedor principal
+	// com rawConfig cifrado.
+	salt := []byte("0123456789abcdef")
+	kek := deriveKEK("certa", salt)
+	verifier, err := encryptWith(kek, []byte(verifierPlain))
+	if err != nil {
+		t.Fatal(err)
+	}
+	primary := &Provider{
+		ID: "principal", Name: "Storage Box", Slug: "storage-box",
+		Type: "storagebox", Primary: true, Enabled: true, Crypt: true,
+		Fields: map[string]string{"rawConfig": "[storagebox]\ntype = sftp\nhost = exemplo\n"},
+	}
+	mgr, err := New(Config{
+		Root: root, StatePath: filepath.Join(dir, "state.json"),
+		RunDir: runDir, RcloneBin: fakeRclone(t, dir),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr.kek = kek
+	if err := mgr.encryptCredsLocked(primary); err != nil {
+		t.Fatal(err)
+	}
+	mgr.kek = nil
+	primary.Fields = map[string]string{}
+	mgr.st = &state{
+		Salt:            base64.StdEncoding.EncodeToString(salt),
+		Verifier:        verifier,
+		AutoLockMinutes: 30,
+		Providers:       []*Provider{primary},
+	}
+	if err := mgr.saveStateLocked(); err != nil {
+		t.Fatal(err)
+	}
+	return mgr, dir
+}
+
+func TestUnlockWrongAndRightPassword(t *testing.T) {
+	mgr, dir := setupManager(t)
+	if err := mgr.Unlock("errada"); !errors.Is(err, ErrWrongPassword) {
+		t.Fatalf("senha errada: esperava ErrWrongPassword, veio %v", err)
+	}
+	if mgr.Status(true).Unlocked {
+		t.Fatal("não devia estar desbloqueado")
+	}
+	if err := mgr.Unlock("certa"); err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+	st := mgr.Status(true)
+	if !st.Unlocked || !st.Mounted {
+		t.Fatalf("status após unlock: %+v", st)
+	}
+	// Config só em tmpfs (runDir), 0600.
+	info, err := os.Stat(filepath.Join(dir, "run", "rclone.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("config perm %v, esperava 0600", info.Mode().Perm())
+	}
+	// Estado em disco não contém segredo em claro.
+	stateBytes, _ := os.ReadFile(filepath.Join(dir, "state.json"))
+	if strings.Contains(string(stateBytes), "exemplo") || strings.Contains(string(stateBytes), "certa") {
+		t.Fatal("estado vazou segredo em claro")
+	}
+	mgr.Lock()
+	st = mgr.Status(true)
+	if st.Unlocked {
+		t.Fatal("devia estar trancado")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "run", "rclone.conf")); !os.IsNotExist(err) {
+		t.Fatal("config devia ter sido apagada ao trancar")
+	}
+}
+
+func TestAddAndRemoveProvider(t *testing.T) {
+	mgr, dir := setupManager(t)
+	if _, err := mgr.AddProvider("Backup", "local", true, map[string]string{"path": "/tmp"}); err == nil {
+		t.Fatal("adicionar trancado devia falhar")
+	}
+	if err := mgr.Unlock("certa"); err != nil {
+		t.Fatal(err)
+	}
+	defer mgr.Lock()
+	local := filepath.Join(dir, "local-src")
+	os.MkdirAll(local, 0700)
+	p, err := mgr.AddProvider("Meu Backup", "sftp", true, map[string]string{
+		"host": "exemplo.com", "port": "22", "user": "u", "password": "segredo-sftp", "path": "pasta",
+	})
+	if err != nil {
+		t.Fatalf("add provider: %v", err)
+	}
+	if p.Slug != "meu-backup" || p.Path() != "/meu-backup" {
+		t.Fatalf("slug/path: %s %s", p.Slug, p.Path())
+	}
+	stateBytes, _ := os.ReadFile(filepath.Join(dir, "state.json"))
+	if strings.Contains(string(stateBytes), "segredo-sftp") {
+		t.Fatal("senha do provedor vazou em claro no estado")
+	}
+	if p.PublicFields()["password"] != "" {
+		t.Fatal("campo secreto não pode voltar pra UI")
+	}
+	if err := mgr.RemoveProvider("principal"); !errors.Is(err, ErrPrimary) {
+		t.Fatalf("remover principal: %v", err)
+	}
+	if err := mgr.RemoveProvider(p.ID); err != nil {
+		t.Fatalf("remover provedor: %v", err)
+	}
+	if len(mgr.Providers()) != 1 {
+		t.Fatal("provedor devia ter sido desconectado")
+	}
+}
+
+func TestAutoLockSettingsValidation(t *testing.T) {
+	mgr, _ := setupManager(t)
+	if err := mgr.SetAutoLockMinutes(-1); err == nil {
+		t.Fatal("negativo devia falhar")
+	}
+	if err := mgr.SetAutoLockMinutes(0); err != nil {
+		t.Fatal(err)
+	}
+	if mgr.Status(true).AutoLockMinutes != 0 {
+		t.Fatal("auto-lock 0 (nunca) devia persistir")
+	}
+}
