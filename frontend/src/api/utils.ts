@@ -7,7 +7,9 @@ export class StatusError extends Error {
   constructor(
     message: any,
     public status?: number,
-    public is_canceled?: boolean
+    public is_canceled?: boolean,
+    // Segundos do header Retry-After (ex.: 429 do desbloqueio do cofre).
+    public retryAfter?: number
   ) {
     super(message);
     this.name = "StatusError";
@@ -48,9 +50,15 @@ export async function fetchURL(
 
   if (res.status < 200 || res.status > 299) {
     const body = await res.text();
+    const retryAfterHeader = res.headers.get("Retry-After");
+    const retryAfter = retryAfterHeader
+      ? Number.parseInt(retryAfterHeader, 10)
+      : NaN;
     const error = new StatusError(
       body || `${res.status} ${res.statusText}`,
-      res.status
+      res.status,
+      false,
+      Number.isFinite(retryAfter) ? retryAfter : undefined
     );
 
     if (auth && res.status == 401) {

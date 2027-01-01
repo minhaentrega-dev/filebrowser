@@ -1,24 +1,27 @@
 <template>
   <div>
     <header-bar
-      v-if="error || fileStore.req?.type === undefined"
+      v-if="vaultLocked || error || fileStore.req?.type === undefined"
       showMenu
       showLogo
     />
 
-    <breadcrumbs base="/files" />
-    <errors v-if="error" :errorCode="error.status" />
-    <component v-else-if="currentView" :is="currentView"></component>
-    <div v-else>
-      <h2 class="message delayed">
-        <div class="spinner">
-          <div class="bounce1"></div>
-          <div class="bounce2"></div>
-          <div class="bounce3"></div>
-        </div>
-        <span>{{ t("files.loading") }}</span>
-      </h2>
-    </div>
+    <vault-locked v-if="vaultLocked" />
+    <template v-else>
+      <breadcrumbs base="/files" />
+      <errors v-if="error" :errorCode="error.status" />
+      <component v-else-if="currentView" :is="currentView"></component>
+      <div v-else>
+        <h2 class="message delayed">
+          <div class="spinner">
+            <div class="bounce1"></div>
+            <div class="bounce2"></div>
+            <div class="bounce3"></div>
+          </div>
+          <span>{{ t("files.loading") }}</span>
+        </h2>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -37,8 +40,10 @@ import { files as api } from "@/api";
 import { storeToRefs } from "pinia";
 import { useFileStore } from "@/stores/file";
 import { useLayoutStore } from "@/stores/layout";
+import { useVaultStore } from "@/stores/vault";
 
 import HeaderBar from "@/components/header/HeaderBar.vue";
+import VaultLocked from "@/components/VaultLocked.vue";
 import Breadcrumbs from "@/components/Breadcrumbs.vue";
 import Errors from "@/views/Errors.vue";
 import { useI18n } from "vue-i18n";
@@ -53,6 +58,8 @@ const Preview = defineAsyncComponent(() => import("@/views/files/Preview.vue"));
 
 const layoutStore = useLayoutStore();
 const fileStore = useFileStore();
+const vaultStore = useVaultStore();
+const vaultLocked = computed(() => vaultStore.locked);
 
 const { reload } = storeToRefs(fileStore);
 
@@ -98,6 +105,7 @@ let silentInFlight = false;
 let silentDeferred = false;
 
 const silentRefresh = async () => {
+  if (vaultLocked.value) return;
   if (silentInFlight || layoutStore.loading || error.value) return;
   if (!fileStore.req?.isDir || document.visibilityState !== "visible")
     return;
@@ -165,6 +173,17 @@ onUnmounted(() => {
 watch(route, () => {
   fetchData();
 });
+// Cofre trancou (manual, auto-lock ou outra sessão): sai da listagem e
+// mostra a tela de desbloqueio. Destrancou: volta a listar sem recarregar.
+watch(vaultLocked, (lockedNow) => {
+  if (lockedNow) {
+    error.value = null;
+    layoutStore.loading = false;
+    fetchDataController.abort();
+  } else {
+    fetchData();
+  }
+});
 watch(reload, (newValue) => {
   if (!newValue) return;
   // Evento local (upload/job terminou, criar, renomear, apagar, ordenar):
@@ -216,6 +235,15 @@ const applyPreSelection = () => {
 };
 
 const fetchData = async () => {
+  // Com o cofre trancado a área de arquivos é a tela de desbloqueio;
+  // espera o primeiro status pra não piscar erro/listagem antes dela.
+  vaultStore.start();
+  await vaultStore.ensureLoaded();
+  if (vaultLocked.value) {
+    error.value = null;
+    layoutStore.loading = false;
+    return;
+  }
   // Reset view information.
   fileStore.reload = false;
   fileStore.selected = [];

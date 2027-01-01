@@ -113,6 +113,11 @@ func addServerFlags(flags *pflag.FlagSet) {
 	flags.Bool("disableTypeDetectionByHeader", false, "disables type detection by reading file headers")
 	flags.Bool("disableImageResolutionCalc", false, "disables image resolution calculation by reading image files")
 	flags.Bool("followExternalSymlinks", false, "follow symlinks whose target is outside the user scope (unsafe)")
+	flags.String("vaultStatePath", "", "MinhaNuvem: arquivo de estado do cofre gerenciado pelo painel (vazio desliga)")
+	flags.String("vaultRunDir", "/run/minhanuvem-vault", "MinhaNuvem: tmpfs da config do cofre")
+	flags.String("vaultCacheDir", "", "MinhaNuvem: cache VFS do rclone")
+	flags.String("vaultBootstrap", "", "MinhaNuvem: config base herdada do provedor principal")
+	flags.String("vaultRcloneBin", "rclone", "MinhaNuvem: binário do rclone")
 }
 
 var rootCmd = &cobra.Command{
@@ -362,6 +367,22 @@ func getServerSettings(v *viper.Viper, st *storage.Storage) (*settings.Server, e
 
 	if v.IsSet("followExternalSymlinks") {
 		server.FollowExternalSymlinks = v.GetBool("followExternalSymlinks")
+	}
+
+	if v.IsSet("vaultStatePath") {
+		server.VaultStatePath = v.GetString("vaultStatePath")
+	}
+	if v.IsSet("vaultRunDir") {
+		server.VaultRunDir = v.GetString("vaultRunDir")
+	}
+	if v.IsSet("vaultCacheDir") {
+		server.VaultCacheDir = v.GetString("vaultCacheDir")
+	}
+	if v.IsSet("vaultBootstrap") {
+		server.VaultBootstrap = v.GetString("vaultBootstrap")
+	}
+	if v.IsSet("vaultRcloneBin") {
+		server.VaultRcloneBin = v.GetString("vaultRcloneBin")
 	}
 
 	if isAddrSet && isSocketSet {

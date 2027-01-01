@@ -70,6 +70,8 @@
         <i class="material-icons">exit_to_app</i>
         <span>{{ $t("sidebar.logout") }}</span>
       </button>
+
+      <vault-sidebar-status />
     </template>
     <template v-else>
       <router-link
@@ -145,6 +147,7 @@ import {
 } from "@/utils/constants";
 import { files as api } from "@/api";
 import ProgressBar from "@/components/ProgressBar.vue";
+import VaultSidebarStatus from "@/components/VaultSidebarStatus.vue";
 import prettyBytes from "pretty-bytes";
 
 const USAGE_DEFAULT = { used: "0 B", total: "0 B", usedPercentage: 0 };
@@ -157,6 +160,7 @@ export default {
   },
   components: {
     ProgressBar,
+    VaultSidebarStatus,
   },
   inject: ["$showError"],
   computed: {

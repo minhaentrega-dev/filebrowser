@@ -33,6 +33,8 @@ sem depender de nenhum serviço de terceiros.
 | ✏️ **Editor embutido** | Texto e código direto no navegador, sem carregar código de CDN |
 | 🖼️ **Pré-visualização** | Imagens, vídeo, áudio e PDF |
 | 🗑️ **Lixeira** | Apagar move para a lixeira (restaurável); exclusão permanente automática após o prazo configurado (7–90 dias, padrão 30) |
+| 🔐 **Cofre pelo painel** | Montagem cifrada (rclone crypt) desbloqueada/trancada na própria tela, com auto-lock configurável e watchdog interno |
+| 🗄️ **Vários provedores** | Conecte S3 (AWS/B2/R2/MinIO), SFTP, WebDAV ou pasta local — cada um vira uma pasta, cifrado por padrão |
 | 👥 **Usuários e permissões** | Escopo e permissões por usuário e por pasta |
 | 📦 **Binário único** | Sem banco de dados externo — BoltDB embutido |
 | 🌐 **Multilíngue** | Interface em português e vários outros idiomas |
@@ -57,6 +59,15 @@ Este fork existe porque o projeto original foi arquivado — e painel exposto se
 > **Não exponha sem HTTPS e autenticação na frente.** Use um proxy reverso (Caddy/nginx) com TLS, mantenha o cadastro de usuários desligado se o servidor for só seu e desligue a execução de comandos (`exec`) se não precisar dela.
 
 Varredura de CVEs públicos roda **toda semana**; correções entram no fork assim que são publicadas.
+
+## 🔐 Cofre e provedores
+
+Com `--vaultStatePath` ligado, o próprio MinhaNuvem gerencia a montagem do cofre (rclone crypt sobre o provedor principal) e dos provedores conectados — sem SSH, sem script externo:
+
+- **Desbloquear/trancar pelo painel**: cofre trancado mostra tela de desbloqueio; o admin digita a senha do cofre (rate-limit igual ao login). A senha nunca é gravada nem logada: dela deriva a chave que cifra as credenciais dos provedores, e a config do rclone em uso só existe em tmpfs, apagada ao trancar. Trancado = só ciphertext no provedor, mesmo com acesso ao servidor.
+- **Auto-lock configurável** (padrão 30 min, até "nunca" com aviso), adiado enquanto houver envio/tarefa em andamento. Watchdog interno remonta sozinho se a montagem cair desbloqueada; se o servidor reiniciar, volta trancado pedindo a senha no painel.
+- **Provedores** em Configurações → Cofre e provedores: S3 compatível, SFTP, WebDAV e pasta local, com teste de conexão antes de salvar. Cada provedor vira uma pasta na raiz, com criptografia rclone crypt opcional (padrão: cifrado, mesma senha do cofre). Remover um provedor só desconecta — não apaga nada nele. Credenciais ficam cifradas com a senha do cofre e nunca voltam pra tela depois de salvas.
+- Google Drive/OneDrive/Dropbox (OAuth) ainda não — a arquitetura de provedores já comporta, fica pra uma próxima versão.
 
 ## 🚀 Instalação
 

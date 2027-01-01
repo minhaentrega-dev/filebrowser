@@ -20,6 +20,11 @@
               {{ t("settings.globalSettings") }}
             </li></router-link
           >
+          <router-link to="/settings/vault" v-if="user?.perm.admin"
+            ><li :class="{ active: $route.path === '/settings/vault' }">
+              {{ t("vault.settingsTitle") }}
+            </li></router-link
+          >
           <router-link to="/settings/users" v-if="user?.perm.admin"
             ><li
               :class="{

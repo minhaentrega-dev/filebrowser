@@ -35,6 +35,7 @@ import Shell from "@/components/Shell.vue";
 import UploadFiles from "@/components/prompts/UploadFiles.vue";
 import BackgroundJobs from "@/components/BackgroundJobs.vue";
 import { useJobsStore } from "@/stores/jobs";
+import { useVaultStore } from "@/stores/vault";
 import { enableExec } from "@/utils/constants";
 import { computed, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -45,6 +46,7 @@ const fileStore = useFileStore();
 const uploadStore = useUploadStore();
 const route = useRoute();
 useJobsStore().start(); // mostra/retoma tarefas em segundo plano
+if (authStore.isLoggedIn) useVaultStore().start(); // status do cofre (polling leve)
 
 const sentPercent = computed(() =>
   ((uploadStore.sentBytes / uploadStore.totalBytes) * 100).toFixed(2)
