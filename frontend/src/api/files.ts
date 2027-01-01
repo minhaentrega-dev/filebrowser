@@ -3,6 +3,8 @@ import { useLayoutStore } from "@/stores/layout";
 import { baseURL } from "@/utils/constants";
 import { upload as postTus, useTus } from "./tus";
 import { createURL, fetchURL, removePrefix, StatusError } from "./utils";
+import { toVirtualPath } from "./jobs";
+import { useJobsStore } from "@/stores/jobs";
 import { isEncodableResponse, makeRawResource } from "@/utils/encodings";
 
 export async function fetch(url: string, signal?: AbortSignal) {
@@ -71,8 +73,17 @@ async function resourceAction(url: string, method: ApiMethod, content?: any) {
   return res;
 }
 
+// Apagar vira job em segundo plano no servidor: continua mesmo fechando
+// ou recarregando a aba. Retorna assim que o job é aceito (202).
 export async function remove(url: string) {
-  return resourceAction(url, "DELETE");
+  return removeMany([url]);
+}
+
+export async function removeMany(urls: string[]) {
+  return useJobsStore().enqueue(
+    "delete",
+    urls.map((url) => ({ src: toVirtualPath(url) }))
+  );
 }
 
 export async function put(url: string, content = "") {
@@ -171,6 +182,8 @@ async function postResources(
   });
 }
 
+// Mover/copiar viram um job em segundo plano (lote inteiro num job só):
+// continuam no servidor mesmo fechando/recarregando a aba.
 function moveCopy(
   items: any[],
   copy = false,
@@ -178,21 +191,24 @@ function moveCopy(
   rename = false
 ) {
   const layoutStore = useLayoutStore();
-  const promises = [];
-
-  for (const item of items) {
-    const from = item.from;
-    const to = encodeURIComponent(removePrefix(item.to ?? ""));
-    const finalOverwrite =
-      item.overwrite == undefined ? overwrite : item.overwrite;
-    const finalRename = item.rename == undefined ? rename : item.rename;
-    const url = `${from}?action=${
-      copy ? "copy" : "rename"
-    }&destination=${to}&override=${finalOverwrite}&rename=${finalRename}`;
-    promises.push(resourceAction(url, "PATCH"));
-  }
+  const jobItems = items.map((item) => ({
+    src: toVirtualPath(item.from),
+    dst: toVirtualPath(item.to ?? ""),
+    override: item.overwrite == undefined ? overwrite : item.overwrite,
+    rename: item.rename == undefined ? rename : item.rename,
+  }));
   layoutStore.closeHovers();
-  return Promise.all(promises);
+  return useJobsStore().enqueue(copy ? "copy" : "move", jobItems);
+}
+
+// Renomear um item só continua síncrono: é instantâneo (rename no mesmo
+// diretório) e a UI navega/pré-seleciona o novo nome na hora.
+export function renameSync(from: string, to: string) {
+  const dest = encodeURIComponent(removePrefix(to));
+  return resourceAction(
+    `${from}?action=rename&destination=${dest}&override=false&rename=false`,
+    "PATCH"
+  );
 }
 
 export function move(items: any[], overwrite = false, rename = false) {

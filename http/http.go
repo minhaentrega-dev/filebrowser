@@ -75,6 +75,12 @@ func NewHandler(
 
 	api.PathPrefix("/usage").Handler(monkey(diskUsage, "/api/usage")).Methods("GET")
 
+	jobMgr := newJobManager(store, server, fileCache)
+	api.Handle("/jobs", monkey(jobMgr.createHandler(), "")).Methods("POST")
+	api.Handle("/jobs", monkey(jobMgr.listHandler(), "")).Methods("GET")
+	api.Handle("/jobs/{id:[0-9a-f]+}", monkey(jobMgr.getHandler(), "")).Methods("GET")
+	jobMgr.resume() // retoma operações interrompidas por restart
+
 	api.Handle("/shares", monkey(shareListHandler, "")).Methods("GET")
 	api.PathPrefix("/share").Handler(monkey(shareGetsHandler, "/api/share")).Methods("GET")
 	api.PathPrefix("/share").Handler(monkey(sharePostHandler, "/api/share")).Methods("POST")
