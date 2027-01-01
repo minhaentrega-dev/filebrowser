@@ -367,10 +367,13 @@ func (m *Manager) importItem(ctx context.Context, srcRemote, clean, destRemote s
 	}
 	args = append(args,
 		"--transfers", "2", "--checkers", "4",
-		"--create-empty-src-dirs",
 		"--stats", "1s", "--progress",
 		"--retries", "3", "--low-level-retries", "10",
 	)
+	if args[0] == "copy" {
+		// --create-empty-src-dirs não existe no copyto.
+		args = append(args, "--create-empty-src-dirs")
+	}
 	if !spec.Overwrite {
 		args = append(args, "--ignore-existing")
 	}
@@ -406,7 +409,17 @@ func (m *Manager) importItem(ctx context.Context, srcRemote, clean, destRemote s
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return fmt.Errorf("%s: %s", clean, sanitize(strings.Join(tail, " ")))
+		// Prefere as linhas de erro de verdade, sem o usage do rclone.
+		var errs []string
+		for _, l := range tail {
+			if strings.Contains(l, "ERROR") || strings.Contains(l, "Fatal") || strings.Contains(l, "NOTICE") {
+				errs = append(errs, l)
+			}
+		}
+		if len(errs) == 0 {
+			errs = tail
+		}
+		return fmt.Errorf("%s: %s", clean, sanitize(strings.Join(errs, " ")))
 	}
 	if onProgress != nil {
 		onProgress(*prog)
