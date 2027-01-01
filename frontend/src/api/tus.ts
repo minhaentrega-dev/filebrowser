@@ -33,7 +33,8 @@ export async function upload(
       chunkSize: tusSettings.chunkSize,
       retryDelays: computeRetryDelays(tusSettings),
       parallelUploads: 1,
-      storeFingerprintForResuming: false,
+      storeFingerprintForResuming: true,
+      removeFingerprintOnSuccess: true,
       headers: {
         "X-Auth": authStore.jwt,
       },

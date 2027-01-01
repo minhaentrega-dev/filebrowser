@@ -14,6 +14,14 @@ const beforeUnload = (event: Event) => {
   // event.returnValue = "";
 };
 
+export interface PendingResume {
+  path: string;
+  name: string;
+  size: number;
+  lastModified: number;
+  overwrite: boolean;
+}
+
 export const useUploadStore = defineStore("upload", () => {
   const $showError = inject<IToastError>("$showError")!;
 
@@ -32,6 +40,68 @@ export const useUploadStore = defineStore("upload", () => {
   // servidor (pode demorar em pasta/destino grande), o card de upload já
   // aparece como "preparando" em vez de nada acontecer na tela.
   const preparing = ref<{ count: number; totalBytes: number } | null>(null);
+
+  // Retomada após recarregar a página: metadados da fila pendente ficam no
+  // localStorage; o tus guarda o fingerprint (offset no servidor). O
+  // navegador não deixa guardar os File sem nova seleção, então ao voltar
+  // mostramos os pendentes e pedimos um clique pra re-selecionar os mesmos
+  // arquivos — o envio continua do byte exato via tus.
+  const RESUME_KEY = "minhanuvem.pendingUploads";
+  const loadPending = (): PendingResume[] => {
+    try {
+      return JSON.parse(localStorage.getItem(RESUME_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  };
+  const pendingResume = ref<PendingResume[]>(loadPending());
+  const persistPending = () => {
+    const items: PendingResume[] = [];
+    for (const u of allUploads.value) {
+      if (u.type !== "dir" && u.file) {
+        items.push({
+          path: u.path,
+          name: u.name,
+          size: u.file.size,
+          lastModified: u.file.lastModified,
+          overwrite: u.overwrite,
+        });
+      }
+    }
+    try {
+      if (items.length) localStorage.setItem(RESUME_KEY, JSON.stringify(items));
+      else localStorage.removeItem(RESUME_KEY);
+    } catch {
+      /* fila gigante pode estourar a cota: segue sem persistir */
+    }
+  };
+  const resumeWithFiles = (files: FileList | File[]): number => {
+    const byKey = new Map<string, File>();
+    for (const file of Array.from(files)) {
+      byKey.set(`${file.name}:${file.size}:${file.lastModified}`, file);
+      byKey.set(`${file.name}:${file.size}`, file);
+    }
+    let resumed = 0;
+    const remaining: PendingResume[] = [];
+    for (const item of pendingResume.value) {
+      const file =
+        byKey.get(`${item.name}:${item.size}:${item.lastModified}`) ||
+        byKey.get(`${item.name}:${item.size}`);
+      if (file) {
+        upload(item.path, item.name, file, item.overwrite, "blob" as ResourceType);
+        resumed++;
+      } else {
+        remaining.push(item);
+      }
+    }
+    pendingResume.value = remaining;
+    if (!remaining.length) localStorage.removeItem(RESUME_KEY);
+    return resumed;
+  };
+  const dismissResume = () => {
+    pendingResume.value = [];
+    localStorage.removeItem(RESUME_KEY);
+  };
   let preparingToken = 0;
   let preparingAbortedToken = -1;
 
@@ -89,6 +159,7 @@ export const useUploadStore = defineStore("upload", () => {
 
     totalBytes.value += upload.totalBytes;
     allUploads.value.push(upload);
+    persistPending();
 
     processUploads();
   };
@@ -101,6 +172,7 @@ export const useUploadStore = defineStore("upload", () => {
     // Resets the state by preventing the processing of the remaning uploads
     lastUpload.value = Infinity;
     tus.abortAllUploads();
+    dismissResume();
   };
 
   //
@@ -195,7 +267,7 @@ export const useUploadStore = defineStore("upload", () => {
       upload.sentBytes = upload.rawProgress.sentBytes;
     }
     upload.file = null;
-
+    persistPending();
     activeUploads.value.delete(upload);
     processUploads();
   };
@@ -231,6 +303,9 @@ export const useUploadStore = defineStore("upload", () => {
     // ACTIONS
     upload,
     abort,
+    pendingResume,
+    resumeWithFiles,
+    dismissResume,
     beginPreparing,
     updatePreparing,
     endPreparing,

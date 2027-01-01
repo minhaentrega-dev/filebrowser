@@ -121,3 +121,8 @@
     max-height: 50vh;
   }
 }
+
+.upload-files .resume-box { padding: 4px 16px 12px; font-size: .92em; }
+.upload-files .resume-box p { margin: 0 0 10px; }
+.upload-files .resume-actions { display: flex; gap: 8px; align-items: center; }
+.upload-files .resume-actions .button { cursor: pointer; }
