@@ -82,7 +82,7 @@ Na primeira execução, configure o administrador com `minhanuvem config` / `min
 
 ## 🌱 Origem
 
-O MinhaNuvem é um fork mantido do [File Browser](https://github.com/filebrowser/filebrowser), criado por [Henrique Dias](https://hacdias.com/2026/07/28/filebrowser/). O projeto original foi **arquivado em 1º de setembro de 2026**, sem novas versões ou correções de segurança.
+O MinhaNuvem é um fork mantido do [File Browser](https://github.com/filebrowser/filebrowser). O projeto original foi **arquivado em 1º de setembro de 2026**, sem novas versões ou correções de segurança.
 
 Como usamos ele em produção, assumimos a manutenção: varredura semanal de CVEs, correções aplicadas no fork e binário compilado a partir do código auditado.
 

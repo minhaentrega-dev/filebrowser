@@ -3,7 +3,8 @@
     v-if="
       uploadStore.preparing !== null ||
       uploadStore.activeUploads.size > 0 ||
-      uploadStore.queuedUploads.length > 0
+      uploadStore.queuedUploads.length > 0 ||
+      uploadStore.pendingResume.length > 0
     "
     class="upload-files"
     v-bind:class="{ closed: !open }"
@@ -47,6 +48,32 @@
       <div class="upload-fraction">
           {{ sentMbytes }} /
           {{ totalMbytes }}
+        </div>
+      </div>
+
+      <div
+        class="resume-box"
+        v-if="uploadStore.pendingResume.length > 0 && uploadStore.activeUploads.size === 0 && uploadStore.queuedUploads.length === 0"
+      >
+        <p>
+          <strong>{{ uploadStore.pendingResume.length }} envio(s) interrompido(s)</strong>
+          — selecione os mesmos arquivos ou a mesma pasta e o envio continua
+          de onde parou.
+        </p>
+        <div class="resume-actions">
+          <label class="button">
+            Retomar envios
+            <input
+              type="file"
+              multiple
+              webkitdirectory
+              hidden
+              @change="onResumeFiles"
+            />
+          </label>
+          <button class="button button--flat" @click="uploadStore.dismissResume()">
+            Descartar
+          </button>
         </div>
       </div>
 
@@ -122,6 +149,14 @@ const eta = ref<number>(Infinity);
 
 const fileStore = useFileStore();
 const uploadStore = useUploadStore();
+
+const onResumeFiles = (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  if (input.files?.length) uploadStore.resumeWithFiles(input.files);
+  input.value = "";
+};
+
+
 
 const { sentBytes, totalBytes } = storeToRefs(uploadStore);
 
