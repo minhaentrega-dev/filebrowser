@@ -308,7 +308,8 @@
     "preview": "Preview",
     "settings": "Settings",
     "signup": "Signup",
-    "siteSettings": "Site Settings"
+    "siteSettings": "Site Settings",
+    "import": "Import"
   },
   "success": {
     "linkCopied": "Link copied!"
@@ -329,7 +330,16 @@
     "done": "Done",
     "error": "Finished with errors",
     "items": "{done} of {total}",
-    "failed": "{count} failed"
+    "failed": "{count} failed",
+    "import": "Importing",
+    "cancelled": "Cancelled",
+    "cancel": "Cancel",
+    "retry": "Retry",
+    "bytesProgress": "{done} of {total}",
+    "filesProgress": "{done} of {total} files",
+    "skipped": "{count} skipped",
+    "speed": "{speed}/s",
+    "eta": "~{eta} left"
   },
   "trash": {
     "title": "Trash",
@@ -421,11 +431,25 @@
     "cryptHelp": "Recommended: files are encrypted before leaving the server, using the vault password. Without it, the provider stores readable files.",
     "keepCurrentSecret": "Leave blank to keep current",
     "fieldRequired": "Fill in: {field}",
+    "cryptHelpSource": "Leave it off to see the files already in this account. Encryption is applied at the destination: everything imported into the vault is stored encrypted (contents and names). Turning it on here hides current files behind a new encrypted layer.",
+    "oauthHelp": "Easy way: fill in name, Client ID and Client Secret and connect in the browser — the provider is created automatically when you come back, no token needed.",
+    "oauthConnect": "Connect with OAuth",
+    "oauthConnecting": "Opening authorization…",
+    "oauthOpened": "Authorization opened in a new tab. Finish there and come back: the provider shows in the list (reload the page if it does not).",
+    "oauthOpenLink": "Open the authorization again",
+    "oauthFailed": "Could not start OAuth: {error}",
+    "icloudWarningTitle": "Experimental:",
+    "icloudWarningBody": "iCloud has no official API for this. Two-factor authentication (2FA) may block sign-in, the session expires from time to time (you will need to reconnect) and iCloud Photos may not show up as files. Use at your own risk; nothing is deleted at the source.",
     "types": {
       "s3": "S3 (AWS, Backblaze, Cloudflare, MinIO…)",
       "sftp": "SFTP",
       "webdav": "WebDAV",
-      "local": "Local server folder"
+      "local": "Local server folder",
+      "drive": "Google Drive",
+      "onedrive": "OneDrive",
+      "dropbox": "Dropbox",
+      "icloud": "iCloud (experimental)",
+      "storagebox": "Storage Box"
     },
     "fields": {
       "provider": "S3 service",
@@ -440,14 +464,71 @@
       "password": "Password",
       "url": "URL",
       "path": "Folder on provider",
-      "localPath": "Path on server"
+      "localPath": "Path on server",
+      "clientId": "Client ID",
+      "clientSecret": "Client Secret",
+      "token": "Token (rclone authorize JSON)",
+      "appleId": "Apple ID (email)",
+      "appPassword": "App-specific password",
+      "trustToken": "Trust token (optional)"
     },
     "fieldHints": {
       "endpoint": "E.g. https://s3.us-west-004.backblazeb2.com — leave blank for AWS.",
       "region": "E.g. us-east-1",
       "path": "Subfolder inside the provider (optional).",
       "localPath": "E.g. /mnt/disk2/cloud",
-      "url": "E.g. https://example.com/remote.php/dav/files/user"
+      "url": "E.g. https://example.com/remote.php/dav/files/user",
+      "token": "Alternative to the OAuth button: on a computer with rclone installed, run {command}, authorize in the browser and paste the JSON it prints here. Saving manually requires this token.",
+      "oauthClient": {
+        "drive": "Create the credentials in Google Cloud Console (APIs & Services → Credentials → OAuth client ID, type \"Web application\"), enable the Google Drive API and register this redirect URI: {redirectUri}",
+        "onedrive": "Register the app in Microsoft Azure (Microsoft Entra ID → App registrations), create a client secret and register this redirect URI (Web platform): {redirectUri}",
+        "dropbox": "Create the app in the Dropbox App Console, copy the App key/secret and register this redirect URI: {redirectUri}"
+      },
+      "appleId": "The email of your Apple account.",
+      "appPassword": "Not your account password: generate one at appleid.apple.com → Sign-In and Security → App-Specific Passwords.",
+      "trustToken": "Only if you already have one (rclone stores it after the first 2FA login). Leave empty the first time."
     }
+  },
+  "import": {
+    "title": "Import",
+    "description": "Bring files from another storage (Google Drive, OneDrive, Dropbox, iCloud, S3…) into MinhaNuvem. The copy runs in the background: you can close the tab.",
+    "encryptedHint": "Everything imported is encrypted (contents and names), just like the rest of the vault. The source is only read — nothing is deleted or changed there.",
+    "connected": "Account connected! The provider now shows in the source list.",
+    "lockedHint": "unlock the vault to import. You can browse the source, but the import only starts with the vault open.",
+    "lockedConfirmHint": "Unlock the vault (above) to confirm the import.",
+    "stepSource": "1. Source",
+    "stepBrowse": "2. Pick the files",
+    "stepDest": "3. Destination and options",
+    "noProviders": "No providers connected yet. Connect one below to import from it.",
+    "connectNew": "Connect new storage",
+    "reloadProviders": "Reload providers",
+    "providersFailed": "Could not load providers: {error}",
+    "notEncrypted": "no encryption (source)",
+    "pickSource": "Pick a source above to see its files.",
+    "root": "Root",
+    "selectedCount": "{count} selected",
+    "emptyFolder": "This folder is empty",
+    "modified": "Modified",
+    "browseFailed": "Could not list the source: {error}",
+    "dest": "Destination folder in the vault",
+    "destHint": "Default: /Importados, inside the primary vault (encrypted). The folder is created if it does not exist.",
+    "destNotEncryptedTitle": "Unencrypted destination — import blocked.",
+    "destNotEncrypted": "That folder is inside \"{provider}\", which has encryption turned off. Imported files must stay encrypted: pick a folder in the primary vault (e.g. /Importados) or in an encrypted provider.",
+    "skipExisting": "Skip files that already exist",
+    "overwriteExisting": "Overwrite files that already exist",
+    "bwlimit": "Speed limit (optional)",
+    "bwlimitPlaceholder": "E.g. 5M",
+    "bwlimitHint": "E.g. 500K, 5M, 10M. Empty = no limit (uses all bandwidth).",
+    "estimate": "Estimate size",
+    "estimating": "Estimating…",
+    "estimateKnown": "{files} file(s), {size} in total.",
+    "estimateUnknown": "{files} file(s); total size unknown on this provider.",
+    "estimateFailed": "Could not estimate: {error}",
+    "confirm": "Import selected",
+    "creating": "Starting…",
+    "created": "Import started in the background.",
+    "createFailed": "Could not start the import: {error}",
+    "followJob": "Follow in the task panel",
+    "openDest": "Open destination folder"
   }
 }

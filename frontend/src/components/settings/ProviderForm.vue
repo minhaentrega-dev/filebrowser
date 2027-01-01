@@ -43,6 +43,16 @@
             {{ option }}
           </option>
         </select>
+        <textarea
+          v-else-if="field.inputType === 'textarea'"
+          :id="`provider-field-${field.key}`"
+          v-model="values[field.key]"
+          class="input input--block provider-form__textarea"
+          rows="4"
+          :placeholder="placeholderFor(field)"
+          autocomplete="off"
+          spellcheck="false"
+        ></textarea>
         <input
           v-else
           :id="`provider-field-${field.key}`"
@@ -53,10 +63,39 @@
           :autocomplete="field.secret ? 'new-password' : 'off'"
         />
         <small v-if="field.hintKey" class="provider-form__hint">
-          {{ t(field.hintKey) }}
+          {{ t(field.hintKey, hintParamsFor(field)) }}
         </small>
       </p>
     </div>
+
+    <div v-if="isOAuthType && !isEdit" class="provider-form__oauth">
+      <p class="provider-form__hint">{{ t("vault.oauthHelp") }}</p>
+      <button
+        class="button"
+        type="button"
+        :disabled="saving || testing || oauthBusy"
+        @click="connectOAuth"
+      >
+        <i class="material-icons provider-form__oauth-icon">open_in_new</i>
+        {{ oauthBusy ? t("vault.oauthConnecting") : t("vault.oauthConnect") }}
+      </button>
+      <p v-if="oauthOpened" class="provider-form__ok" role="status">
+        {{ t("vault.oauthOpened") }}
+        <a
+          v-if="oauthUrl"
+          :href="oauthUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {{ t("vault.oauthOpenLink") }}
+        </a>
+      </p>
+    </div>
+
+    <p v-if="type === 'icloud'" class="provider-form__warning" role="note">
+      <strong>{{ t("vault.icloudWarningTitle") }}</strong>
+      {{ t("vault.icloudWarningBody") }}
+    </p>
 
     <p v-if="isEdit && provider?.hasSecret" class="provider-form__hint">
       {{ t("vault.testSavedHint") }}
@@ -67,7 +106,9 @@
         <input v-model="crypt" type="checkbox" />
         {{ t("vault.cryptLabel") }}
       </label>
-      <small class="provider-form__hint">{{ t("vault.cryptHelp") }}</small>
+      <small class="provider-form__hint">{{
+        t(isSourceType ? "vault.cryptHelpSource" : "vault.cryptHelp")
+      }}</small>
     </p>
 
     <p v-if="isEdit">
@@ -111,16 +152,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
+  isOAuthProviderType,
   SECRET_FIELD,
+  startOAuth,
   vaultErrorMessage,
+  type OAuthProviderType,
   type ProviderFields,
   type ProviderType,
   type VaultProvider,
 } from "@/api/vault";
 import { useVaultStore } from "@/stores/vault";
+import { baseURL } from "@/utils/constants";
 
 const props = defineProps<{ provider: VaultProvider | null }>();
 const emit = defineEmits<{
@@ -132,7 +177,23 @@ const { t } = useI18n();
 const vaultStore = useVaultStore();
 
 const isEdit = computed(() => props.provider !== null);
-const typeOptions: ProviderType[] = ["s3", "sftp", "webdav", "local"];
+const typeOptions = computed<ProviderType[]>(() => {
+  const options: ProviderType[] = [
+    "s3",
+    "sftp",
+    "webdav",
+    "local",
+    "drive",
+    "onedrive",
+    "dropbox",
+    "icloud",
+  ];
+  // storagebox (principal herdado) só aparece editando, não dá pra criar.
+  if (props.provider && !options.includes(props.provider.type)) {
+    options.unshift(props.provider.type);
+  }
+  return options;
+});
 const s3Providers = ["AWS", "Backblaze", "Cloudflare", "MinIO", "Other"];
 
 const name = ref(props.provider?.name ?? "");
@@ -141,8 +202,26 @@ const crypt = ref(props.provider?.crypt ?? true); // padrão: ligado
 const enabled = ref(props.provider?.enabled ?? true);
 const saving = ref(false);
 const testing = ref(false);
+const oauthBusy = ref(false);
+const oauthOpened = ref(false);
+const oauthUrl = ref("");
 const error = ref("");
 const testResult = ref<{ ok: boolean; message: string } | null>(null);
+
+const isOAuthType = computed(() => isOAuthProviderType(type.value));
+// Origens de importação (OAuth/iCloud): crypt desligado por padrão, senão
+// os arquivos que já existem lá ficam escondidos atrás da cifra. A cifra
+// da importação é aplicada no destino (cofre), não na origem.
+const isSourceType = computed(
+  () => isOAuthType.value || type.value === "icloud"
+);
+
+watch(type, () => {
+  if (!isEdit.value) crypt.value = !isSourceType.value;
+  oauthOpened.value = false;
+  oauthUrl.value = "";
+  testResult.value = null;
+});
 
 // Valores como texto no formulário; porta vira número ao enviar e o
 // segredo nunca vem do servidor (começa vazio; vazio = manter atual).
@@ -159,15 +238,44 @@ const values = reactive<Record<string, string>>({
   password: "",
   url: String(props.provider?.fields.url ?? ""),
   path: String(props.provider?.fields.path ?? ""),
+  clientId: String(props.provider?.fields.clientId ?? ""),
+  clientSecret: "",
+  token: "",
+  appleId: String(props.provider?.fields.appleId ?? ""),
+  trustToken: "",
 });
 
 interface FieldDef {
   key: string;
   labelKey: string;
-  inputType: string;
+  inputType: string; // "text" | "password" | "number" | "textarea"
   secret?: boolean;
   hintKey?: string;
 }
+
+// Drive/OneDrive/Dropbox têm os mesmos campos; muda só o console onde se
+// cria o client_id/secret (hint) e o comando do rclone authorize.
+const oauthFieldDefs = (oauthType: OAuthProviderType): FieldDef[] => [
+  {
+    key: "clientId",
+    labelKey: "vault.fields.clientId",
+    inputType: "text",
+    hintKey: `vault.fieldHints.oauthClient.${oauthType}`,
+  },
+  {
+    key: "clientSecret",
+    labelKey: "vault.fields.clientSecret",
+    inputType: "password",
+    secret: true,
+  },
+  {
+    key: "token",
+    labelKey: "vault.fields.token",
+    inputType: "textarea",
+    secret: true,
+    hintKey: "vault.fieldHints.token",
+  },
+];
 
 const FIELD_DEFS: Record<ProviderType, FieldDef[]> = {
   s3: [
@@ -243,6 +351,32 @@ const FIELD_DEFS: Record<ProviderType, FieldDef[]> = {
       hintKey: "vault.fieldHints.localPath",
     },
   ],
+  storagebox: [],
+  drive: oauthFieldDefs("drive"),
+  onedrive: oauthFieldDefs("onedrive"),
+  dropbox: oauthFieldDefs("dropbox"),
+  icloud: [
+    {
+      key: "appleId",
+      labelKey: "vault.fields.appleId",
+      inputType: "text",
+      hintKey: "vault.fieldHints.appleId",
+    },
+    {
+      key: "password",
+      labelKey: "vault.fields.appPassword",
+      inputType: "password",
+      secret: true,
+      hintKey: "vault.fieldHints.appPassword",
+    },
+    {
+      key: "trustToken",
+      labelKey: "vault.fields.trustToken",
+      inputType: "password",
+      secret: true,
+      hintKey: "vault.fieldHints.trustToken",
+    },
+  ],
 };
 
 const fieldsForType = computed(() => FIELD_DEFS[type.value]);
@@ -252,6 +386,22 @@ const placeholderFor = (field: FieldDef): string => {
     return t("vault.keepCurrentSecret");
   }
   return "";
+};
+
+// Parâmetros dos hints: comando certo do rclone authorize por tipo e a
+// redirect URI exata pra cadastrar no console do provedor.
+const hintParamsFor = (field: FieldDef): Record<string, string> => {
+  if (field.key === "token") {
+    return { command: `rclone authorize "${type.value}"` };
+  }
+  if (field.key === "clientId") {
+    // Mesma URI que o servidor manda pro provedor (origem + BaseURL).
+    const base = baseURL.replace(/\/+$/, "");
+    return {
+      redirectUri: `${window.location.origin}${base}/api/vault/oauth/callback`,
+    };
+  }
+  return {};
 };
 
 // Campos obrigatórios por tipo. Segredo só é obrigatório ao criar;
@@ -266,6 +416,13 @@ const requiredKeys = (): string[] => {
     sftp: ["host", "user"],
     webdav: ["url", "user"],
     local: ["path"],
+    storagebox: [],
+    // Salvar manual exige o token (segredo, abaixo); clientId/clientSecret
+    // só são obrigatórios no fluxo OAuth (botão conectar).
+    drive: [],
+    onedrive: [],
+    dropbox: [],
+    icloud: ["appleId"],
   };
   const keys = [...base[type.value]];
   if (secret && !isEdit.value) keys.push(secret);
@@ -287,7 +444,61 @@ const validate = (requireName = true): boolean => {
       return false;
     }
   }
+  // clientId e clientSecret andam juntos: um sem o outro não conecta.
+  if (isOAuthType.value) {
+    const hasId = (values.clientId ?? "").trim() !== "";
+    const hasSecret = (values.clientSecret ?? "").trim() !== "";
+    if (hasId !== hasSecret) {
+      error.value = t("vault.fieldRequired", {
+        field: t(hasId ? "vault.fields.clientSecret" : "vault.fields.clientId"),
+      });
+      return false;
+    }
+  }
   return true;
+};
+
+// Fluxo OAuth: o servidor devolve a URL de autorização; abrimos em nova
+// aba e o callback cria o provedor sozinho. Token não é necessário aqui.
+const connectOAuth = async () => {
+  error.value = "";
+  testResult.value = null;
+  oauthOpened.value = false;
+  if (name.value.trim() === "") {
+    error.value = t("vault.fieldRequired", { field: t("vault.providerName") });
+    return;
+  }
+  for (const key of ["clientId", "clientSecret"]) {
+    if ((values[key] ?? "").trim() === "") {
+      error.value = t("vault.fieldRequired", {
+        field: t(`vault.fields.${key}`),
+      });
+      return;
+    }
+  }
+  // Abre a aba já no clique (senão o navegador bloqueia como popup) e
+  // navega quando a URL chegar.
+  const popup = window.open("", "_blank");
+  oauthBusy.value = true;
+  try {
+    const { url } = await startOAuth(
+      type.value as OAuthProviderType,
+      name.value.trim(),
+      values.clientId.trim(),
+      values.clientSecret.trim()
+    );
+    oauthUrl.value = url;
+    if (popup) {
+      popup.opener = null;
+      popup.location.href = url;
+    }
+    oauthOpened.value = true;
+  } catch (err) {
+    popup?.close();
+    error.value = t("vault.oauthFailed", { error: vaultErrorMessage(err) });
+  } finally {
+    oauthBusy.value = false;
+  }
 };
 
 const buildFields = (): ProviderFields => {
@@ -397,6 +608,39 @@ const save = async () => {
   margin-top: 0.25em;
   color: var(--textPrimary);
   line-height: 1.4;
+}
+
+.provider-form__textarea {
+  resize: vertical;
+  font-family: monospace;
+  font-size: 0.85em;
+  word-break: break-all;
+}
+
+.provider-form__oauth {
+  margin: 0.5em 0 1em;
+  padding: 0.85em 1em;
+  border: 1px solid var(--borderPrimary);
+  border-radius: 10px;
+  background: var(--surfaceSecondary);
+}
+
+.provider-form__oauth .button {
+  min-height: 2.5em;
+  margin-top: 0.5em;
+}
+
+.provider-form__oauth-icon {
+  vertical-align: middle;
+  font-size: 1.15em;
+}
+
+.provider-form__warning {
+  padding: 0.85em 1em;
+  border: 1px solid #ff7a1a;
+  border-radius: 10px;
+  color: var(--textSecondary);
+  line-height: 1.5;
 }
 
 .provider-form__error {

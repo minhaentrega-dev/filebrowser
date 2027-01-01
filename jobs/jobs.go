@@ -10,13 +10,15 @@ const (
 	ActionCopy   = "copy"
 	ActionMove   = "move"
 	ActionRename = "rename"
+	ActionImport = "import"
 )
 
 const (
-	StatusPending = "pending"
-	StatusRunning = "running"
-	StatusDone    = "done"
-	StatusError   = "error"
+	StatusPending   = "pending"
+	StatusRunning   = "running"
+	StatusDone      = "done"
+	StatusError     = "error"
+	StatusCancelled = "cancelled"
 )
 
 // Item é uma operação dentro de um job. Dst já vem resolvido (ex.: sufixo
@@ -40,7 +42,7 @@ type Job struct {
 	ID         string `json:"id" storm:"id"`
 	UserID     uint   `json:"userID" storm:"index"`
 	Action     string `json:"action"`
-	Status     string `json:"status"` // pending|running|done|error
+	Status     string `json:"status"` // pending|running|done|error|cancelled
 	Items      []Item `json:"items"`
 	Total      int    `json:"total"`
 	Done       int    `json:"done"`
@@ -48,6 +50,22 @@ type Job struct {
 	CreatedAt  int64  `json:"createdAt"`
 	UpdatedAt  int64  `json:"updatedAt"`
 	FinishedAt int64  `json:"finishedAt,omitempty"`
+
+	// Importação (ActionImport): origem é um provedor conectado, destino
+	// é uma pasta do cofre. Progresso real vem do rclone copy.
+	ProviderID   string `json:"providerId,omitempty"`
+	SourceName   string `json:"sourceName,omitempty"`
+	Dest         string `json:"dest,omitempty"`
+	Overwrite    bool   `json:"overwrite,omitempty"`
+	BwLimit      string `json:"bwlimit,omitempty"`
+	BytesTotal   int64  `json:"bytesTotal,omitempty"`
+	BytesDone    int64  `json:"bytesDone,omitempty"`
+	FilesTotal   int64  `json:"filesTotal,omitempty"`
+	FilesDone    int64  `json:"filesDone,omitempty"`
+	FilesSkipped int64  `json:"filesSkipped,omitempty"`
+	SpeedBps     int64  `json:"speedBps,omitempty"`
+	EtaSeconds   int64  `json:"etaSeconds,omitempty"`
+	Note         string `json:"note,omitempty"`
 }
 
 func (j *Job) Recount() {

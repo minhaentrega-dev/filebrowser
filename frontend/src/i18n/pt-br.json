@@ -305,7 +305,8 @@
     "preview": "Pré-visualizar",
     "settings": "Configurações",
     "signup": "Cadastrar",
-    "siteSettings": "Configurações do site"
+    "siteSettings": "Configurações do site",
+    "import": "Importar"
   },
   "success": {
     "linkCopied": "Link copiado!"
@@ -326,7 +327,16 @@
     "done": "Concluído",
     "error": "Terminou com erros",
     "items": "{done} de {total}",
-    "failed": "{count} com erro"
+    "failed": "{count} com erro",
+    "import": "Importando",
+    "cancelled": "Cancelado",
+    "cancel": "Cancelar",
+    "retry": "Repetir",
+    "bytesProgress": "{done} de {total}",
+    "filesProgress": "{done} de {total} arquivos",
+    "skipped": "{count} pulado(s)",
+    "speed": "{speed}/s",
+    "eta": "faltam ~{eta}"
   },
   "trash": {
     "title": "Lixeira",
@@ -418,11 +428,25 @@
     "cryptHelp": "Recomendado: os arquivos são cifrados antes de sair do servidor, com a senha do cofre. Sem isso, o provedor guarda os arquivos legíveis.",
     "keepCurrentSecret": "Deixe vazio para manter o atual",
     "fieldRequired": "Preencha: {field}",
+    "cryptHelpSource": "Deixe desligado pra enxergar os arquivos que já existem nessa conta. A cifra é aplicada no destino: tudo que for importado pro cofre entra cifrado (conteúdo e nomes). Ligar aqui esconde os arquivos atuais atrás de uma camada cifrada nova.",
+    "oauthHelp": "Jeito fácil: preencha nome, Client ID e Client Secret e conecte pelo navegador — o provedor é criado sozinho ao voltar, sem precisar do token.",
+    "oauthConnect": "Conectar com OAuth",
+    "oauthConnecting": "Abrindo autorização…",
+    "oauthOpened": "Autorização aberta em nova aba. Termine por lá e volte aqui: o provedor aparece na lista (recarregue a página se não aparecer).",
+    "oauthOpenLink": "Abrir a autorização de novo",
+    "oauthFailed": "Não foi possível iniciar o OAuth: {error}",
+    "icloudWarningTitle": "Experimental:",
+    "icloudWarningBody": "o iCloud não tem API oficial pra isso. A verificação em duas etapas (2FA) pode bloquear o login, a sessão expira de tempos em tempos (precisa reconectar) e o iCloud Fotos pode não aparecer como arquivos. Use por sua conta e risco; nada é apagado na origem.",
     "types": {
       "s3": "S3 (AWS, Backblaze, Cloudflare, MinIO…)",
       "sftp": "SFTP",
       "webdav": "WebDAV",
-      "local": "Pasta local do servidor"
+      "local": "Pasta local do servidor",
+      "drive": "Google Drive",
+      "onedrive": "OneDrive",
+      "dropbox": "Dropbox",
+      "icloud": "iCloud (experimental)",
+      "storagebox": "Storage Box"
     },
     "fields": {
       "provider": "Serviço S3",
@@ -437,14 +461,71 @@
       "password": "Senha",
       "url": "URL",
       "path": "Pasta no provedor",
-      "localPath": "Caminho no servidor"
+      "localPath": "Caminho no servidor",
+      "clientId": "Client ID",
+      "clientSecret": "Client Secret",
+      "token": "Token (JSON do rclone authorize)",
+      "appleId": "Apple ID (e-mail)",
+      "appPassword": "Senha específica de app",
+      "trustToken": "Trust token (opcional)"
     },
     "fieldHints": {
       "endpoint": "Ex.: https://s3.us-west-004.backblazeb2.com — deixe vazio para AWS.",
       "region": "Ex.: us-east-1",
       "path": "Subpasta dentro do provedor (opcional).",
       "localPath": "Ex.: /mnt/disco2/nuvem",
-      "url": "Ex.: https://exemplo.com/remote.php/dav/files/usuario"
+      "url": "Ex.: https://exemplo.com/remote.php/dav/files/usuario",
+      "token": "Alternativa ao botão OAuth: num computador com rclone instalado, rode {command}, autorize no navegador e cole aqui o JSON que ele mostrar. Salvar manualmente exige este token.",
+      "oauthClient": {
+        "drive": "Crie as credenciais no Google Cloud Console (APIs e serviços → Credenciais → ID do cliente OAuth, tipo \"Aplicativo da Web\"), ative a API do Google Drive e cadastre esta URI de redirecionamento: {redirectUri}",
+        "onedrive": "Registre o aplicativo no Microsoft Azure (Microsoft Entra ID → Registros de aplicativo), crie um segredo de cliente e cadastre esta URI de redirecionamento (plataforma Web): {redirectUri}",
+        "dropbox": "Crie o aplicativo no Dropbox App Console, copie a App key/secret e cadastre esta URI de redirecionamento: {redirectUri}"
+      },
+      "appleId": "O e-mail da sua conta Apple.",
+      "appPassword": "Não é a senha da conta: gere em appleid.apple.com → Login e segurança → Senhas específicas de app.",
+      "trustToken": "Só se você já tiver um (o rclone guarda após o primeiro login com 2FA). Deixe vazio na primeira vez."
     }
+  },
+  "import": {
+    "title": "Importar",
+    "description": "Traga arquivos de outro armazenamento (Google Drive, OneDrive, Dropbox, iCloud, S3…) pra dentro da MinhaNuvem. A cópia roda em segundo plano: pode fechar a aba.",
+    "encryptedHint": "Tudo que é importado é cifrado (conteúdo e nomes), igual ao resto do cofre. A origem é só lida — nada é apagado nem alterado lá.",
+    "connected": "Conta conectada! O provedor já aparece na lista de origens.",
+    "lockedHint": "desbloqueie o cofre pra importar. Você pode navegar na origem, mas a importação só começa com o cofre aberto.",
+    "lockedConfirmHint": "Desbloqueie o cofre (acima) pra confirmar a importação.",
+    "stepSource": "1. Origem",
+    "stepBrowse": "2. Escolha os arquivos",
+    "stepDest": "3. Destino e opções",
+    "noProviders": "Nenhum provedor conectado ainda. Conecte um abaixo pra importar dele.",
+    "connectNew": "Conectar novo armazenamento",
+    "reloadProviders": "Recarregar provedores",
+    "providersFailed": "Não foi possível carregar os provedores: {error}",
+    "notEncrypted": "sem criptografia (origem)",
+    "pickSource": "Escolha uma origem acima pra ver os arquivos dela.",
+    "root": "Raiz",
+    "selectedCount": "{count} selecionado(s)",
+    "emptyFolder": "Esta pasta está vazia",
+    "modified": "Modificado",
+    "browseFailed": "Não foi possível listar a origem: {error}",
+    "dest": "Pasta destino no cofre",
+    "destHint": "Padrão: /Importados, dentro do cofre principal (cifrado). A pasta é criada se não existir.",
+    "destNotEncryptedTitle": "Destino sem criptografia — importação bloqueada.",
+    "destNotEncrypted": "Essa pasta fica dentro de \"{provider}\", que está com a criptografia desligada. Arquivos importados precisam ficar cifrados: escolha uma pasta do cofre principal (ex.: /Importados) ou de um provedor criptografado.",
+    "skipExisting": "Pular arquivos que já existem",
+    "overwriteExisting": "Sobrescrever arquivos que já existem",
+    "bwlimit": "Limite de velocidade (opcional)",
+    "bwlimitPlaceholder": "Ex.: 5M",
+    "bwlimitHint": "Ex.: 500K, 5M, 10M. Vazio = sem limite (usa toda a banda).",
+    "estimate": "Estimar tamanho",
+    "estimating": "Estimando…",
+    "estimateKnown": "{files} arquivo(s), {size} no total.",
+    "estimateUnknown": "{files} arquivo(s); tamanho total desconhecido neste provedor.",
+    "estimateFailed": "Não foi possível estimar: {error}",
+    "confirm": "Importar selecionados",
+    "creating": "Iniciando…",
+    "created": "Importação iniciada em segundo plano.",
+    "createFailed": "Não foi possível iniciar a importação: {error}",
+    "followJob": "Acompanhar no painel de tarefas",
+    "openDest": "Abrir pasta destino"
   }
 }

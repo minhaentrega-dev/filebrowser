@@ -34,7 +34,8 @@ sem depender de nenhum serviço de terceiros.
 | 🖼️ **Pré-visualização** | Imagens, vídeo, áudio e PDF |
 | 🗑️ **Lixeira** | Apagar move para a lixeira (restaurável); exclusão permanente automática após o prazo configurado (7–90 dias, padrão 30) |
 | 🔐 **Cofre pelo painel** | Montagem cifrada (rclone crypt) desbloqueada/trancada na própria tela, com auto-lock configurável e watchdog interno |
-| 🗄️ **Vários provedores** | Conecte S3 (AWS/B2/R2/MinIO), SFTP, WebDAV ou pasta local — cada um vira uma pasta, cifrado por padrão |
+| 🗄️ **Vários provedores** | Conecte S3 (AWS/B2/R2/MinIO), SFTP, WebDAV, Google Drive, OneDrive, Dropbox, iCloud (experimental) ou pasta local — cada um vira uma pasta |
+| 📥 **Importar de outros armazenamentos** | Copia arquivos/fotos de outro Storage Box, Drive, OneDrive, Dropbox, iCloud, S3 ou WebDAV direto pro cofre, servidor→servidor, com progresso, pausa ao trancar e retomada |
 | 👥 **Usuários e permissões** | Escopo e permissões por usuário e por pasta |
 | 📦 **Binário único** | Sem banco de dados externo — BoltDB embutido |
 | 🌐 **Multilíngue** | Interface em português e vários outros idiomas |
@@ -66,8 +67,10 @@ Com `--vaultStatePath` ligado, o próprio MinhaNuvem gerencia a montagem do cofr
 
 - **Desbloquear/trancar pelo painel**: cofre trancado mostra tela de desbloqueio; o admin digita a senha do cofre (rate-limit igual ao login). A senha nunca é gravada nem logada: dela deriva a chave que cifra as credenciais dos provedores, e a config do rclone em uso só existe em tmpfs, apagada ao trancar. Trancado = só ciphertext no provedor, mesmo com acesso ao servidor.
 - **Auto-lock configurável** (padrão 30 min, até "nunca" com aviso), adiado enquanto houver envio/tarefa em andamento. Watchdog interno remonta sozinho se a montagem cair desbloqueada; se o servidor reiniciar, volta trancado pedindo a senha no painel.
-- **Provedores** em Configurações → Cofre e provedores: S3 compatível, SFTP, WebDAV e pasta local, com teste de conexão antes de salvar. Cada provedor vira uma pasta na raiz, com criptografia rclone crypt opcional (padrão: cifrado, mesma senha do cofre). Remover um provedor só desconecta — não apaga nada nele. Credenciais ficam cifradas com a senha do cofre e nunca voltam pra tela depois de salvas.
-- Google Drive/OneDrive/Dropbox (OAuth) ainda não — a arquitetura de provedores já comporta, fica pra uma próxima versão.
+- **Provedores** em Configurações → Cofre e provedores: S3 compatível, SFTP, WebDAV, Google Drive, OneDrive, Dropbox, iCloud (experimental) e pasta local, com teste de conexão antes de salvar. Cada provedor vira uma pasta na raiz, com criptografia rclone crypt opcional (padrão: cifrado, mesma senha do cofre; nas contas OAuth/iCloud o padrão é desligado pra não esconder os arquivos que já estão lá). Remover um provedor só desconecta — não apaga nada nele. Credenciais e tokens ficam cifrados com a senha do cofre e nunca voltam pra tela depois de salvos.
+- **Importar** (menu lateral, admin): escolha a origem conectada, navegue e selecione arquivos/pastas, escolha a pasta destino e confirme. A cópia roda no servidor como tarefa em segundo plano (progresso real, cancelar, repetir falhas, continua com a guia fechada e após restart, pulando o que já copiou). Origem é somente leitura — nada é apagado/movido nela. **Tudo que entra passa pelas regras de criptografia do cofre**: conteúdo e nomes cifrados (rclone crypt), sem arquivo temporário em claro; destino em provedor com crypt desligado é bloqueado. Se o cofre trancar no meio, a importação pausa e retoma no desbloqueio.
+- **Conectar Google Drive/OneDrive/Dropbox**: crie um app OAuth seu (Google Cloud Console → credenciais OAuth; Azure → registro de aplicativo; Dropbox App Console → app) com redirect URI `https://SEU-DOMINIO/api/vault/oauth/callback`, cole client_id/client_secret no formulário do provedor e clique em conectar — ou cole o token gerado por `rclone authorize "drive"` (idem `onedrive`/`dropbox`) num computador com navegador. O token é renovado automaticamente.
+- **iCloud (experimental)**: Apple ID + senha específica de app (appleid.apple.com). Limites reais do backend: o 2FA pode bloquear a primeira conexão, a sessão expira e pode pedir reconexão, e fotos do iCloud Fotos podem não aparecer como arquivos.
 
 ## 🚀 Instalação
 
