@@ -68,7 +68,8 @@
     "forbidden": "You don't have permissions to access this.",
     "internal": "Something really went wrong.",
     "notFound": "This location can't be reached.",
-    "connection": "The server can't be reached."
+    "connection": "The server can't be reached.",
+    "vaultUnavailable": "Vault locked or unavailable. Unlock the vault or wait for the automatic remount, then reload the page."
   },
   "files": {
     "body": "Body",
@@ -133,8 +134,8 @@
     "copy": "Copy",
     "copyMessage": "Choose the location to copy your files to:",
     "currentlyNavigating": "Currently navigating on:",
-    "deleteMessageMultiple": "Are you sure you wish to delete {count} file(s)?",
-    "deleteMessageSingle": "Are you sure you wish to delete this file/folder?",
+    "deleteMessageMultiple": "Move {count} file(s) to trash?",
+    "deleteMessageSingle": "Move this file/folder to trash?",
     "deleteMessageShare": "Are you sure you wish to delete this share({path})?",
     "deleteUser": "Are you sure you want to delete this user?",
     "deleteTitle": "Delete files",
@@ -290,7 +291,8 @@
     "userUpdated": "User updated!",
     "username": "Username",
     "users": "Users",
-    "currentPassword": "Your Current Password"
+    "currentPassword": "Your Current Password",
+    "trashRetentionDays": "Days in trash before permanent deletion (7 to 90)"
   },
   "sidebar": {
     "diskUsed": "{used} of {total} used",
@@ -326,5 +328,27 @@
     "error": "Finished with errors",
     "items": "{done} of {total}",
     "failed": "{count} failed"
+  },
+  "trash": {
+    "title": "Trash",
+    "description": "Deleted items stay here for {days} days and are then permanently deleted. Trash is using {size}.",
+    "empty": "Empty trash",
+    "emptyMessage": "Trash is empty",
+    "emptyConfirm": "Permanently delete all {count} item(s) in trash? This cannot be undone.",
+    "name": "Name",
+    "originalPath": "Original path",
+    "size": "Size",
+    "deletedAt": "Deleted on",
+    "daysRemaining": "Days left",
+    "restore": "Restore",
+    "restored": "{name} restored",
+    "restoreConflict": "A file/folder with that name already exists at the destination. Restore {name} with a different name?",
+    "restoreRenamed": "Restore with another name",
+    "restoreSelected": "Restore ({count})",
+    "deleteForever": "Delete forever",
+    "deleteForeverConfirm": "Permanently delete {count} item(s)? This cannot be undone.",
+    "deleteSelected": "Delete forever ({count})",
+    "deletingInBackground": "Deleting in the background…",
+    "selectAll": "Select all"
   }
 }

@@ -1,6 +1,12 @@
 package fbhttp
 
-import "testing"
+import (
+	"errors"
+	"net/http"
+	"os"
+	"syscall"
+	"testing"
+)
 
 // cleanSeparators takes the host separator explicitly so the Windows behaviour
 // can be asserted from any platform. See GHSA-fgm5-pw99-w2p7: on Windows a
@@ -41,5 +47,17 @@ func TestCleanSeparators(t *testing.T) {
 				t.Errorf("cleanSeparators(%q, %q) = %q; want %q", tc.in, tc.sep, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestErrToStatusVaultUnavailable(t *testing.T) {
+	// Mount FUSE/rclone caído: UI mostra "cofre trancado/indisponível" (503),
+	// não o erro genérico 500.
+	err := &os.PathError{Op: "open", Path: "/mnt/drive", Err: syscall.ENOTCONN}
+	if got := errToStatus(err); got != http.StatusServiceUnavailable {
+		t.Fatalf("ENOTCONN: got %d want 503", got)
+	}
+	if got := errToStatus(errors.New("transport endpoint is not connected")); got != http.StatusServiceUnavailable {
+		t.Fatalf("transport endpoint: got %d want 503", got)
 	}
 }

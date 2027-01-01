@@ -44,6 +44,19 @@
             />
           </p>
 
+          <p>
+            <label for="trashRetentionDays">{{
+              t("settings.trashRetentionDays")
+            }}</label>
+            <vue-number-input
+              controls
+              v-model.number="settings.trashRetentionDays"
+              id="trashRetentionDays"
+              :min="7"
+              :max="90"
+            />
+          </p>
+
           <h3>{{ t("settings.rules") }}</h3>
           <p class="small">{{ t("settings.globalRules") }}</p>
           <rules v-model:rules="settings.rules" />
@@ -70,7 +83,7 @@
             <a
               class="link"
               target="_blank"
-              href="https://github.com/filebrowser/filebrowser/blob/master/docs/customization.md#custom-branding"
+              href="https://github.com/minhaentrega-dev/minhanuvem#readme"
               >{{ t("settings.documentation") }}</a
             >
           </i18n-t>
@@ -209,7 +222,7 @@
             <a
               class="link"
               target="_blank"
-              href="https://github.com/filebrowser/filebrowser/blob/master/docs/command-execution.md#hook-runner"
+              href="https://github.com/minhaentrega-dev/minhanuvem#readme"
               >{{ t("settings.documentation") }}</a
             >
           </i18n-t>

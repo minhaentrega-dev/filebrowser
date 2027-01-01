@@ -1,0 +1,10 @@
+[Unit]
+Description=Verifica o mount do cofre MinhaNuvem a cada minuto
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+Unit=drive-watchdog.service
+
+[Install]
+WantedBy=timers.target

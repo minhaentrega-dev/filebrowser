@@ -30,6 +30,10 @@ type Item struct {
 	Status   string `json:"status"` // pending|done|error
 	Started  bool   `json:"started,omitempty"`
 	Error    string `json:"error,omitempty"`
+	// Permanent só é definido internamente (exclusão definitiva de item da
+	// lixeira); a API pública de jobs ignora/limpa estes campos.
+	Permanent bool   `json:"permanent,omitempty"`
+	TrashID   string `json:"trashID,omitempty"`
 }
 
 type Job struct {

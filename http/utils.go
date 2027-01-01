@@ -9,6 +9,7 @@ import (
 	gopath "path"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	libErrors "github.com/filebrowser/filebrowser/v2/errors"
 	imgErrors "github.com/filebrowser/filebrowser/v2/img"
@@ -92,6 +93,11 @@ func errToStatus(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, imgErrors.ErrImageTooLarge):
 		return http.StatusRequestEntityTooLarge
+	case errors.Is(err, syscall.ENOTCONN),
+		strings.Contains(err.Error(), "transport endpoint is not connected"):
+		// Escopo inacessível (ex.: mount FUSE/rclone caiu ou cofre
+		// trancado): 503 para a UI mostrar erro claro, não o "Ops" genérico.
+		return http.StatusServiceUnavailable
 	default:
 		return http.StatusInternalServerError
 	}

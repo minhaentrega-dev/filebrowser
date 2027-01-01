@@ -39,6 +39,11 @@ type data struct {
 
 // Check implements rules.Checker.
 func (d *data) Check(path string) bool {
+	// A pasta da lixeira é interna: nunca aparece na listagem/busca e não é
+	// acessível por nenhuma rota normal (só pelas rotas /api/trash).
+	if isTrashPath(d.rulePath(path)) {
+		return false
+	}
 	if d.user.HideDotfiles && rules.MatchHidden(d.rulePath(path)) {
 		return false
 	}
@@ -48,6 +53,9 @@ func (d *data) Check(path string) bool {
 	// A symlink inside the scope may point at a path the rules deny.
 	// Re-apply the rules to the resolved target.
 	if resolved, ok := d.resolvedPath(path); ok && resolved != slashClean(path) {
+		if isTrashPath(d.rulePath(resolved)) {
+			return false
+		}
 		if d.user.HideDotfiles && rules.MatchHidden(d.rulePath(resolved)) {
 			return false
 		}

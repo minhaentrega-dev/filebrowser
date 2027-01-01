@@ -95,7 +95,7 @@ func TestRecursiveOperationsEnforceDescendantRules(t *testing.T) {
 
 	t.Run("deleting the parent does not delete it", func(t *testing.T) {
 		userScope, st := scope(t)
-		rec := do(t, st, resourceDeleteHandler(diskcache.NewNoOp()), http.MethodDelete, "/src")
+		rec := do(t, st, resourceDeleteHandler(newJobManager(st, &settings.Server{}, diskcache.NewNoOp())), http.MethodDelete, "/src")
 
 		if !exists(t, filepath.Join(userScope, "src", "secret", "marker.txt")) {
 			t.Fatalf("VULNERABLE: denied descendant deleted through its parent (status %d)", rec.Code)

@@ -5,6 +5,7 @@ import (
 	"github.com/filebrowser/filebrowser/v2/jobs"
 	"github.com/filebrowser/filebrowser/v2/settings"
 	"github.com/filebrowser/filebrowser/v2/share"
+	"github.com/filebrowser/filebrowser/v2/trash"
 	"github.com/filebrowser/filebrowser/v2/users"
 )
 
@@ -16,4 +17,5 @@ type Storage struct {
 	Auth     *auth.Storage
 	Settings *settings.Storage
 	Jobs     *jobs.Storage
+	Trash    *trash.Storage
 }

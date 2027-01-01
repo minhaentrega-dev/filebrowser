@@ -40,6 +40,9 @@ func Search(ctx context.Context,
 		}
 
 		if !checker.Check(fPath) {
+			if f != nil && f.IsDir() {
+				return filepath.SkipDir // não desce em pasta negada (ex.: lixeira)
+			}
 			return nil
 		}
 

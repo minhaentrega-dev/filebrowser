@@ -32,6 +32,7 @@ sem depender de nenhum serviço de terceiros.
 | 🔗 **Compartilhamento** | Links públicos para arquivos e pastas, download como zip/tar |
 | ✏️ **Editor embutido** | Texto e código direto no navegador, sem carregar código de CDN |
 | 🖼️ **Pré-visualização** | Imagens, vídeo, áudio e PDF |
+| 🗑️ **Lixeira** | Apagar move para a lixeira (restaurável); exclusão permanente automática após o prazo configurado (7–90 dias, padrão 30) |
 | 👥 **Usuários e permissões** | Escopo e permissões por usuário e por pasta |
 | 📦 **Binário único** | Sem banco de dados externo — BoltDB embutido |
 | 🌐 **Multilíngue** | Interface em português e vários outros idiomas |
