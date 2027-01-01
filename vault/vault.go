@@ -517,7 +517,9 @@ func (m *Manager) isMountpoint(path string) bool {
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[1] == path {
+		// Exige FUSE: bind-mounts do systemd (ReadWritePaths) também
+		// aparecem em /proc/mounts e não são a montagem do cofre.
+		if len(fields) >= 3 && fields[1] == path && strings.HasPrefix(fields[2], "fuse") {
 			return true
 		}
 	}
