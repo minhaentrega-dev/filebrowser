@@ -38,6 +38,10 @@ const errors: {
     icon: "error_outline",
     message: "errors.internal",
   },
+  503: {
+    icon: "lock",
+    message: "errors.vaultUnavailable",
+  },
 };
 
 const props = withDefaults(

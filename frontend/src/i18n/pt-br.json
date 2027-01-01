@@ -66,7 +66,8 @@
     "forbidden": "Você não tem permissões para acessar isto.",
     "internal": "Ops! Algum erro ocorreu.",
     "notFound": "Ops! Nada foi encontrado.",
-    "connection": "O servidor não pode ser alcançado."
+    "connection": "O servidor não pode ser alcançado.",
+    "vaultUnavailable": "Cofre trancado ou indisponível. Desbloqueie o cofre ou aguarde a remontagem automática e recarregue a página."
   },
   "files": {
     "body": "Corpo",
@@ -131,8 +132,8 @@
     "copy": "Copiar",
     "copyMessage": "Escolha um lugar para copiar os arquivos:",
     "currentlyNavigating": "Navegando em:",
-    "deleteMessageMultiple": "Deseja apagar {count} arquivo(s)?",
-    "deleteMessageSingle": "Deseja apagar esta pasta/arquivo?",
+    "deleteMessageMultiple": "Mover {count} arquivo(s) para a lixeira?",
+    "deleteMessageSingle": "Mover esta pasta/arquivo para a lixeira?",
     "deleteMessageShare": "Deseja apagar este compartilhamento ({path})?",
     "deleteUser": "Are you sure you want to delete this user?",
     "deleteTitle": "Apagar arquivos",
@@ -288,7 +289,8 @@
     "currentPassword": "Your Current Password",
     "sunsetTitle": "MinhaNuvem — fork mantido",
     "sunsetBody": "O MinhaNuvem é um fork mantido do File Browser (arquivado em 2026-09-01), com correções de CVE semanais.",
-    "sunsetLink": "github.com/minhaentrega-dev/minhanuvem"
+    "sunsetLink": "github.com/minhaentrega-dev/minhanuvem",
+    "trashRetentionDays": "Dias na lixeira antes da exclusão permanente (7 a 90)"
   },
   "sidebar": {
     "help": "Ajuda",
@@ -323,5 +325,27 @@
     "error": "Terminou com erros",
     "items": "{done} de {total}",
     "failed": "{count} com erro"
+  },
+  "trash": {
+    "title": "Lixeira",
+    "description": "Itens apagados ficam aqui por {days} dias e depois são excluídos permanentemente. A lixeira ocupa {size}.",
+    "empty": "Esvaziar lixeira",
+    "emptyMessage": "A lixeira está vazia",
+    "emptyConfirm": "Excluir permanentemente todos os {count} item(ns) da lixeira? Isso não tem volta.",
+    "name": "Nome",
+    "originalPath": "Caminho original",
+    "size": "Tamanho",
+    "deletedAt": "Apagado em",
+    "daysRemaining": "Dias restantes",
+    "restore": "Restaurar",
+    "restored": "{name} restaurado",
+    "restoreConflict": "Já existe um arquivo/pasta com esse nome no destino. Restaurar {name} com um nome diferente?",
+    "restoreRenamed": "Restaurar com outro nome",
+    "restoreSelected": "Restaurar ({count})",
+    "deleteForever": "Excluir permanentemente",
+    "deleteForeverConfirm": "Excluir permanentemente {count} item(ns)? Isso não tem volta.",
+    "deleteSelected": "Excluir permanentemente ({count})",
+    "deletingInBackground": "Excluindo em segundo plano…",
+    "selectAll": "Selecionar tudo"
   }
 }

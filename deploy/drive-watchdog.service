@@ -1,0 +1,7 @@
+[Unit]
+Description=Watchdog do mount do cofre MinhaNuvem (remonta se cair desbloqueado)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/drive/watchdog.sh

@@ -61,9 +61,11 @@ func NewHandler(
 	users.Handle("/{id:[0-9]+}", monkey(userGetHandler, "")).Methods("GET")
 	users.Handle("/{id:[0-9]+}", monkey(userDeleteHandler, "")).Methods("DELETE")
 
+	jobMgr := newJobManager(store, server, fileCache)
+
 	api.PathPrefix("/resources/recursive").Handler(monkey(resourceGetRecursiveHandler, "/api/resources/recursive")).Methods("GET")
 	api.PathPrefix("/resources").Handler(monkey(resourceGetHandler, "/api/resources")).Methods("GET")
-	api.PathPrefix("/resources").Handler(monkey(resourceDeleteHandler(fileCache), "/api/resources")).Methods("DELETE")
+	api.PathPrefix("/resources").Handler(monkey(resourceDeleteHandler(jobMgr), "/api/resources")).Methods("DELETE")
 	api.PathPrefix("/resources").Handler(monkey(resourcePostHandler(fileCache), "/api/resources")).Methods("POST")
 	api.PathPrefix("/resources").Handler(monkey(resourcePutHandler, "/api/resources")).Methods("PUT")
 	api.PathPrefix("/resources").Handler(monkey(resourcePatchHandler(fileCache), "/api/resources")).Methods("PATCH")
@@ -75,11 +77,16 @@ func NewHandler(
 
 	api.PathPrefix("/usage").Handler(monkey(diskUsage, "/api/usage")).Methods("GET")
 
-	jobMgr := newJobManager(store, server, fileCache)
 	api.Handle("/jobs", monkey(jobMgr.createHandler(), "")).Methods("POST")
 	api.Handle("/jobs", monkey(jobMgr.listHandler(), "")).Methods("GET")
 	api.Handle("/jobs/{id:[0-9a-f]+}", monkey(jobMgr.getHandler(), "")).Methods("GET")
 	jobMgr.resume() // retoma operações interrompidas por restart
+
+	api.Handle("/trash", monkey(jobMgr.trashListHandler(), "")).Methods("GET")
+	api.Handle("/trash/delete", monkey(jobMgr.trashDeleteHandler(), "")).Methods("POST")
+	api.Handle("/trash/empty", monkey(jobMgr.trashEmptyHandler(), "")).Methods("POST")
+	api.Handle("/trash/{id:[0-9a-f]+}/restore", monkey(jobMgr.trashRestoreHandler(), "")).Methods("POST")
+	jobMgr.startTrashPurge() // expurgo da lixeira: boot + de hora em hora
 
 	api.Handle("/shares", monkey(shareListHandler, "")).Methods("GET")
 	api.PathPrefix("/share").Handler(monkey(shareGetsHandler, "/api/share")).Methods("GET")

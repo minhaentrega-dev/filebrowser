@@ -38,6 +38,30 @@ type Settings struct {
 	FileMode              fs.FileMode         `json:"fileMode"`
 	DirMode               fs.FileMode         `json:"dirMode"`
 	HideDotfiles          bool                `json:"hideDotfiles"`
+	// TrashRetentionDays é o tempo que um item fica na lixeira antes da
+	// exclusão permanente automática (estilo Google Drive).
+	TrashRetentionDays int `json:"trashRetentionDays"`
+}
+
+const (
+	DefaultTrashRetentionDays = 30
+	MinTrashRetentionDays     = 7
+	MaxTrashRetentionDays     = 90
+)
+
+// GetTrashRetentionDays devolve o prazo válido: 0 (settings antigas, sem o
+// campo) vira o padrão; valores fora da faixa são limitados a ela.
+func (s *Settings) GetTrashRetentionDays() int {
+	if s.TrashRetentionDays == 0 {
+		return DefaultTrashRetentionDays
+	}
+	if s.TrashRetentionDays < MinTrashRetentionDays {
+		return MinTrashRetentionDays
+	}
+	if s.TrashRetentionDays > MaxTrashRetentionDays {
+		return MaxTrashRetentionDays
+	}
+	return s.TrashRetentionDays
 }
 
 // GetRules implements rules.Provider.

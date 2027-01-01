@@ -1,30 +1,27 @@
-# Security Policy
+# Política de Segurança — MinhaNuvem
 
-## Supported Versions
+O MinhaNuvem é um fork mantido do File Browser, com correções de segurança
+aplicadas semanalmente a partir de CVEs e advisories públicos.
 
-No version receives security fixes. The last planned release has already shipped and no further changes will be merged.
+## Versões suportadas
 
-| Version | Supported |
-| ------- | --------- |
-| 2.x     | ❌        |
-| < 2.0   | ❌        |
+| Versão | Suportada |
+| ------ | --------- |
+| 1.x (mais recente) | ✅ |
+| Anteriores | ❌ |
 
-## Before Reporting
+## Reportando uma vulnerabilidade
 
-This project is being wound down. To avoid duplicates, first check the [existing advisories](https://github.com/filebrowser/filebrowser/security/advisories) and open issues, and confirm:
+- **Vulnerabilidade sensível:** use o reporte privado do GitHub em
+  [Security → Report a vulnerability](https://github.com/minhaentrega-dev/minhanuvem/security/advisories/new).
+- **Bug comum ou dúvida:** abra uma
+  [issue](https://github.com/minhaentrega-dev/minhanuvem/issues/new/choose).
 
-- **It concerns this project, not a fork.** Reports about code, features, or endpoints that don't exist here belong to the relevant fork.
-- **It isn't an already-known class** that remains unaddressed. Those are listed under [Security](README.md#security) in the README; reports covering them are likely to be closed as duplicates.
+Se possível, inclua:
 
-## Reporting a Vulnerability
+- A versão/commit onde o problema foi encontrado
+- Passos para reproduzir (prova de conceito em texto, sem binários)
+- Impacto esperado e, se tiver, sugestão de correção
 
-Until 2026-09-01, report privately via the [Security](https://github.com/filebrowser/filebrowser/security) page. After that date this repository is read-only and reports can no longer be submitted.
-
-Please include, where possible:
-
-- The commit the issue was found at
-- A plaintext proof of concept (no binaries)
-- Steps to reproduce
-- Recommended remediation, if any
-
-No fix will ship for any report: the last planned release has already shipped and no further changes will be merged. Reports may still be published as advisories so that people running File Browser can assess their exposure.
+Não exponha publicamente uma vulnerabilidade explorável antes de ela ser
+corrigida. Obrigado por ajudar a manter o MinhaNuvem seguro.

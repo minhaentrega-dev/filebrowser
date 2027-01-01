@@ -17,7 +17,6 @@ import (
 	"github.com/gorilla/mux"
 
 	fberrors "github.com/filebrowser/filebrowser/v2/errors"
-	"github.com/filebrowser/filebrowser/v2/files"
 	"github.com/filebrowser/filebrowser/v2/jobs"
 	"github.com/filebrowser/filebrowser/v2/runner"
 	"github.com/filebrowser/filebrowser/v2/settings"
@@ -47,10 +46,11 @@ type jobManager struct {
 	execMu sync.Mutex // serializa jobs: evita conflitos entre operações
 	mu     sync.Mutex
 	active map[string]bool
+	now    func() time.Time // relógio injetável (testes de retenção da lixeira)
 }
 
 func newJobManager(store *storage.Storage, server *settings.Server, fileCache FileCache) *jobManager {
-	return &jobManager{store: store, server: server, fileCache: fileCache, active: map[string]bool{}}
+	return &jobManager{store: store, server: server, fileCache: fileCache, active: map[string]bool{}, now: time.Now}
 }
 
 func (m *jobManager) launch(id string) {
@@ -208,6 +208,10 @@ func (m *jobManager) executeItem(d *data, action string, it *jobs.Item) error {
 	if srcMissing {
 		switch action {
 		case jobs.ActionDelete:
+			if it.Permanent {
+				// Conteúdo já sumiu: só limpa o metadado da lixeira.
+				return m.permanentDelete(d, it.TrashID)
+			}
 			// Idempotente, mas permissão/regra continuam exigidas.
 			if !d.user.Perm.Delete || src == "/" || !d.Check(src) {
 				return fberrors.ErrPermissionDenied
@@ -230,6 +234,15 @@ func (m *jobManager) executeItem(d *data, action string, it *jobs.Item) error {
 		return srcErr
 	}
 
+	// Exclusão definitiva da lixeira: caminho interno, fora das validações
+	// normais (que bloqueiam a pasta da lixeira de propósito).
+	if action == jobs.ActionDelete && it.Permanent {
+		if src != trashItemPath(it.TrashID) {
+			return fberrors.ErrPermissionDenied
+		}
+		return m.permanentDelete(d, it.TrashID)
+	}
+
 	if _, status, err := validateJobItem(d, action, *it, true); err != nil {
 		_ = status
 		return err
@@ -238,25 +251,15 @@ func (m *jobManager) executeItem(d *data, action string, it *jobs.Item) error {
 	ctx := context.Background()
 	switch action {
 	case jobs.ActionDelete:
-		file, err := files.NewFileInfo(&files.FileOptions{
-			Fs: d.user.Fs, Path: src, Modify: d.user.Perm.Modify,
-			Expand: false, ReadHeader: d.server.TypeDetectionByHeader, Checker: d,
-		})
-		if err != nil {
+		// Apagar = mover para a lixeira (exclusão definitiva só pelo
+		// expurgo ou pela tela da lixeira).
+		if err := m.moveToTrash(ctx, d, src); err != nil {
 			if os.IsNotExist(err) {
 				return nil
 			}
 			return err
 		}
-		if err := d.store.Share.DeleteWithPathPrefix(file.Path, d.user.ID); err != nil {
-			log.Printf("WARNING: jobs: deleting shares of %s: %s", src, err)
-		}
-		if err := delThumbs(ctx, m.fileCache, file); err != nil {
-			return err
-		}
-		return d.RunHook(func() error {
-			return d.user.Fs.RemoveAll(src)
-		}, "delete", src, "", d.user)
+		return nil
 	case jobs.ActionCopy:
 		return d.RunHook(func() error {
 			return patchAction(ctx, "copy", src, slashClean(it.Dst), d, m.fileCache)
@@ -376,6 +379,8 @@ func (m *jobManager) createHandler() handleFunc {
 			it.Status = jobs.StatusPending
 			it.Started = false
 			it.Error = ""
+			it.Permanent = false // exclusão definitiva é só interna (lixeira)
+			it.TrashID = ""
 			dst, status, err := validateJobItem(d, req.Action, it, false)
 			if err != nil {
 				return status, err
