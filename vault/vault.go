@@ -539,7 +539,7 @@ func (m *Manager) mountLocked(p *Provider) error {
 		// allow-other: o fusermount (setuid root) precisa acessar o
 		// ponto de montagem dos provedores dentro do cofre principal;
 		// umask 077 segue limitando o acesso aos arquivos.
-		"--umask", "077", "--allow-other"}
+		"--umask", "077", "--allow-other", "--allow-non-empty"}
 	if m.cfg.CacheDir != "" {
 		args = append(args, "--cache-dir", m.cfg.CacheDir)
 	}
