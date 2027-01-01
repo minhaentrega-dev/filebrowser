@@ -36,6 +36,7 @@
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { useLayoutStore } from "@/stores/layout";
+import { useUploadStore } from "@/stores/upload";
 
 import * as upload from "@/utils/upload";
 import buttons from "@/utils/buttons";
@@ -44,33 +45,22 @@ const { t } = useI18n();
 const route = useRoute();
 
 const layoutStore = useLayoutStore();
+const uploadStore = useUploadStore();
 
 // TODO: this is a copy of the same function in FileListing.vue
 const uploadInput = async (event: Event) => {
   const files = (event.currentTarget as HTMLInputElement)?.files;
-  if (files === null) return;
+  if (files === null || files.length === 0) return;
 
-  const folder_upload = !!files[0].webkitRelativePath;
-
-  const uploadFiles: UploadList = [];
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    const fullPath = folder_upload ? file.webkitRelativePath : undefined;
-    uploadFiles.push({
-      file,
-      name: file.name,
-      size: file.size,
-      isDir: false,
-      fullPath,
-    });
-  }
+  // Feedback imediato: card "preparando" antes de enumerar/checar conflito.
+  const prep = uploadStore.beginPreparing(files.length);
+  const uploadFiles = await upload.collectUploadFiles(files, (count, bytes) =>
+    uploadStore.updatePreparing(count, bytes)
+  );
 
   const path = route.path.endsWith("/") ? route.path : route.path + "/";
-
-  // Checking the destination hits the server, so show it is working rather
-  // than leaving the action looking inert until the upload starts.
-  buttons.loading("upload");
   const conflict = await upload.checkConflict(uploadFiles, path);
+  if (!uploadStore.endPreparing(prep)) return; // abortado na preparação
 
   if (conflict.length > 0) {
     buttons.done("upload");
@@ -106,6 +96,9 @@ const uploadInput = async (event: Event) => {
 };
 
 const openUpload = (isFolder: boolean) => {
+  // Fecha o card de escolha na hora: ele não pode ficar na tela atrás do
+  // seletor nem durante a preparação do upload.
+  layoutStore.closeHovers();
   const input = document.createElement("input");
   input.type = "file";
   input.multiple = true;

@@ -344,6 +344,7 @@ import { useAuthStore } from "@/stores/auth";
 import { useClipboardStore } from "@/stores/clipboard";
 import { useFileStore } from "@/stores/file";
 import { useLayoutStore } from "@/stores/layout";
+import { useUploadStore } from "@/stores/upload";
 
 import { users, files as api } from "@/api";
 import { enableExec } from "@/utils/constants";
@@ -386,6 +387,7 @@ const clipboardStore = useClipboardStore();
 const authStore = useAuthStore();
 const fileStore = useFileStore();
 const layoutStore = useLayoutStore();
+const uploadStore = useUploadStore();
 
 const { req } = storeToRefs(fileStore);
 
@@ -802,7 +804,11 @@ const drop = async (event: DragEvent) => {
     }
   }
 
-  const files: UploadList = (await upload.scanFiles(dt)) as UploadList;
+  const prep = uploadStore.beginPreparing();
+  const files: UploadList = (await upload.scanFiles(dt, (count) =>
+    uploadStore.updatePreparing(count)
+  )) as UploadList;
+  uploadStore.updatePreparing(files.length);
   let path = route.path.endsWith("/") ? route.path : route.path + "/";
 
   if (
@@ -817,15 +823,14 @@ const drop = async (event: DragEvent) => {
     try {
       (await api.fetch(path)).items;
     } catch (error: any) {
+      uploadStore.endPreparing(prep);
       $showError(error);
       return;
     }
   }
 
-  // Checking the destination hits the server, so show it is working rather
-  // than leaving the action looking inert until the upload starts.
-  buttons.loading("upload");
   const conflict = await upload.checkConflict(files, path);
+  if (!uploadStore.endPreparing(prep)) return; // abortado na preparação
 
   const preselect = removePrefix(path) + (files[0].fullPath || files[0].name);
 
@@ -866,29 +871,17 @@ const drop = async (event: DragEvent) => {
 
 const uploadInput = async (event: Event) => {
   const files = (event.currentTarget as HTMLInputElement)?.files;
-  if (files === null) return;
+  if (files === null || files.length === 0) return;
 
-  const folder_upload = !!files[0].webkitRelativePath;
-
-  const uploadFiles: UploadList = [];
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    const fullPath = folder_upload ? file.webkitRelativePath : undefined;
-    uploadFiles.push({
-      file,
-      name: file.name,
-      size: file.size,
-      isDir: false,
-      fullPath,
-    });
-  }
+  // Feedback imediato: card "preparando" antes de enumerar/checar conflito.
+  const prep = uploadStore.beginPreparing(files.length);
+  const uploadFiles = await upload.collectUploadFiles(files, (count, bytes) =>
+    uploadStore.updatePreparing(count, bytes)
+  );
 
   const path = route.path.endsWith("/") ? route.path : route.path + "/";
-
-  // Checking the destination hits the server, so show it is working rather
-  // than leaving the action looking inert until the upload starts.
-  buttons.loading("upload");
   const conflict = await upload.checkConflict(uploadFiles, path);
+  if (!uploadStore.endPreparing(prep)) return; // abortado na preparação
 
   if (conflict.length > 0) {
     buttons.done("upload");

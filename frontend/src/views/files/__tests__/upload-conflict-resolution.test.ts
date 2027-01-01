@@ -35,7 +35,12 @@ vi.mock("@/stores/layout", () => ({
   }),
 }));
 vi.mock("@/stores/upload", () => ({
-  useUploadStore: () => ({ upload: harness.queueUpload }),
+  useUploadStore: () => ({
+    upload: harness.queueUpload,
+    beginPreparing: () => 1,
+    updatePreparing: () => {},
+    endPreparing: () => true,
+  }),
 }));
 vi.mock("@/api", () => ({
   users: {},
@@ -46,6 +51,14 @@ vi.mock("@/utils/auth", () => ({}));
 vi.mock("@/router", () => ({ default: {} }));
 vi.mock("@/i18n", () => ({ default: {} }));
 vi.mock("@/utils/upload", () => ({
+  collectUploadFiles: async (files: FileList) =>
+    Array.from(files).map((file) => ({
+      file,
+      name: file.name,
+      size: file.size,
+      isDir: false,
+      fullPath: file.webkitRelativePath || undefined,
+    })),
   checkConflict: harness.checkConflict,
   scanFiles: harness.scanFiles,
   handleFiles: harness.handleFiles,

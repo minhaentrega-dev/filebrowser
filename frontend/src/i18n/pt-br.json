@@ -161,6 +161,7 @@
     "show": "Mostrar",
     "size": "Tamanho",
     "upload": "Enviar",
+    "preparingUpload": "Preparando {files} arquivos...",
     "uploadFiles": "Enviando {files} arquivos...",
     "uploadMessage": "Selecione uma opção para enviar.",
     "optionalPassword": "Senha opcional",

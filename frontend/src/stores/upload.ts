@@ -28,6 +28,34 @@ export const useUploadStore = defineStore("upload", () => {
   const lastUpload = ref<number>(-1);
   const totalBytes = ref<number>(0);
   const sentBytes = ref<number>(0);
+  // Feedback imediato: enquanto enumera a seleção e checa conflitos no
+  // servidor (pode demorar em pasta/destino grande), o card de upload já
+  // aparece como "preparando" em vez de nada acontecer na tela.
+  const preparing = ref<{ count: number; totalBytes: number } | null>(null);
+  let preparingToken = 0;
+  let preparingAbortedToken = -1;
+
+  const beginPreparing = (count = 0, bytes = 0): number => {
+    preparingToken++;
+    preparing.value = { count, totalBytes: bytes };
+    buttons.loading("upload");
+    return preparingToken;
+  };
+
+  const updatePreparing = (count: number, bytes?: number) => {
+    if (preparing.value === null) return;
+    preparing.value = {
+      count,
+      totalBytes: bytes ?? preparing.value.totalBytes,
+    };
+  };
+
+  // Retorna false se o usuário abortou durante a preparação: o chamador
+  // deve desistir de iniciar o upload.
+  const endPreparing = (token: number): boolean => {
+    if (token === preparingToken) preparing.value = null;
+    return token !== preparingAbortedToken;
+  };
 
   //
   // ACTIONS
@@ -66,6 +94,10 @@ export const useUploadStore = defineStore("upload", () => {
   };
 
   const abort = () => {
+    if (preparing.value !== null) {
+      preparingAbortedToken = preparingToken;
+      preparing.value = null;
+    }
     // Resets the state by preventing the processing of the remaning uploads
     lastUpload.value = Infinity;
     tus.abortAllUploads();
@@ -74,6 +106,12 @@ export const useUploadStore = defineStore("upload", () => {
   //
   // GETTERS
   //
+
+  // Fila ainda não iniciada (acima do limite de simultâneos): visível no
+  // card pra pasta grande não parecer travada nos primeiros arquivos.
+  const queuedUploads = computed(() =>
+    allUploads.value.slice(lastUpload.value + 1)
+  );
 
   const pendingUploadCount = computed(
     () =>
@@ -185,12 +223,17 @@ export const useUploadStore = defineStore("upload", () => {
   return {
     // STATE
     activeUploads,
+    queuedUploads,
+    preparing,
     totalBytes,
     sentBytes,
 
     // ACTIONS
     upload,
     abort,
+    beginPreparing,
+    updatePreparing,
+    endPreparing,
 
     // GETTERS
     pendingUploadCount,
