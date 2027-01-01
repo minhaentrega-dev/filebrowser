@@ -21,6 +21,8 @@ export const useFileStore = defineStore("file", {
   }),
   getters: {
     selectedCount: (state) => state.selected.length,
+    // O(1) membership for rendering huge folders (indexOf per item is O(n^2)).
+    selectedSet: (state) => new Set(state.selected),
     // route: () => {
     //   const routerStore = useRouterStore();
     //   return routerStore.router.currentRoute;
@@ -39,18 +41,35 @@ export const useFileStore = defineStore("file", {
       this.multiple = !this.multiple;
     },
     updateRequest(value: Resource | null) {
-      const selectedItems = this.selected.map((i) => this.req?.items[i]);
+      // Preserve selection across live-listing reloads, matched by URL. O(n).
+      const selectedUrls = new Set(
+        this.selected
+          .map((i) => this.req?.items[i]?.url)
+          .filter((url): url is string => !!url)
+      );
       this.oldReq = this.req;
       this.req = value;
 
-      this.selected = [];
-
-      if (!this.req?.items) return;
+      if (!this.req?.items || selectedUrls.size === 0) {
+        this.selected = [];
+        return;
+      }
       this.selected = this.req.items
-        .filter((item) =>
-          selectedItems.some((rItem) => rItem?.url === item.url)
-        )
+        .filter((item) => selectedUrls.has(item.url))
         .map((item) => item.index);
+    },
+    selectAll() {
+      if (!this.req?.items) return;
+      this.selected = this.req.items.map((item) => item.index);
+    },
+    clearSelection() {
+      this.selected = [];
+    },
+    selectRange(from: number, to: number) {
+      const [lo, hi] = from <= to ? [from, to] : [to, from];
+      const set = new Set(this.selected);
+      for (let i = lo; i <= hi; i++) set.add(i);
+      this.selected = [...set];
     },
     removeSelected(value: any) {
       const i = this.selected.indexOf(value);

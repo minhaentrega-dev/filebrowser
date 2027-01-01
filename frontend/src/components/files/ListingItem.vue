@@ -87,9 +87,7 @@ const layoutStore = useLayoutStore();
 const singleClick = computed(
   () => !props.readOnly && authStore.user?.singleClick
 );
-const isSelected = computed(
-  () => fileStore.selected.indexOf(props.index) !== -1
-);
+const isSelected = computed(() => fileStore.selectedSet.has(props.index));
 const isDraggable = computed(
   () => !props.readOnly && authStore.user?.perm.rename
 );
@@ -295,23 +293,7 @@ const click = (event: Event | KeyboardEvent) => {
   }
 
   if ((event as KeyboardEvent).shiftKey && fileStore.selected.length > 0) {
-    let fi = 0;
-    let la = 0;
-
-    if (props.index > fileStore.selected[0]) {
-      fi = fileStore.selected[0] + 1;
-      la = props.index;
-    } else {
-      fi = props.index;
-      la = fileStore.selected[0] - 1;
-    }
-
-    for (; fi <= la; fi++) {
-      if (fileStore.selected.indexOf(fi) == -1) {
-        fileStore.selected.push(fi);
-      }
-    }
-
+    fileStore.selectRange(fileStore.selected[0], props.index);
     return;
   }
 

@@ -74,6 +74,14 @@
         />
         <action icon="info" :label="t('buttons.info')" show="info" />
         <action
+          :icon="allSelected ? 'check_box' : 'check_box_outline_blank'"
+          :label="
+            allSelected ? t('buttons.clearSelection') : t('buttons.selectAll')
+          "
+          :counter="fileStore.selectedCount"
+          @action="toggleSelectAll"
+        />
+        <action
           icon="check_circle"
           :label="t('buttons.selectMultiple')"
           @action="toggleMultipleSelection"
@@ -91,6 +99,13 @@
       <span v-if="fileStore.selectedCount > 0">
         {{ t("prompts.filesSelected", fileStore.selectedCount) }}
       </span>
+      <action
+        :icon="allSelected ? 'check_box' : 'check_box_outline_blank'"
+        :label="
+          allSelected ? t('buttons.clearSelection') : t('buttons.selectAll')
+        "
+        @action="toggleSelectAll"
+      />
       <action
         v-if="headerButtons.share"
         icon="share"
@@ -170,6 +185,16 @@
       >
         <div>
           <div class="item header">
+            <input
+              type="checkbox"
+              class="select-all-checkbox"
+              :checked="allSelected"
+              :indeterminate="someSelected && !allSelected"
+              :title="t('buttons.selectAll')"
+              :aria-label="t('buttons.selectAll')"
+              @click.stop
+              @change="toggleSelectAll"
+            />
             <div>
               <p
                 :class="{ active: nameSorted }"
@@ -496,6 +521,22 @@ const isMobile = computed(() => {
   return width.value <= 736;
 });
 
+const totalItems = computed(
+  () => (fileStore.req?.numDirs ?? 0) + (fileStore.req?.numFiles ?? 0)
+);
+const allSelected = computed(
+  () => totalItems.value > 0 && fileStore.selectedCount >= totalItems.value
+);
+const someSelected = computed(() => fileStore.selectedCount > 0);
+
+const toggleSelectAll = () => {
+  if (allSelected.value) {
+    fileStore.clearSelection();
+  } else {
+    fileStore.selectAll();
+  }
+};
+
 watch(req, () => {
   // Reset the show value
   showLimit.value = 50;
@@ -599,18 +640,17 @@ const keyEvent = (event: KeyboardEvent) => {
       paste(event);
       break;
     case "a":
+    case "A": {
+      // Don't steal Ctrl+A while typing (search, rename, any input/modal).
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || target?.isContentEditable) {
+        return;
+      }
       event.preventDefault();
-      for (const file of items.value.files) {
-        if (fileStore.selected.indexOf(file.index) === -1) {
-          fileStore.selected.push(file.index);
-        }
-      }
-      for (const dir of items.value.dirs) {
-        if (fileStore.selected.indexOf(dir.index) === -1) {
-          fileStore.selected.push(dir.index);
-        }
-      }
+      fileStore.selectAll();
       break;
+    }
     case "s":
       event.preventDefault();
       document.getElementById("download-button")?.click();
@@ -1035,5 +1075,15 @@ const handleEmptyAreaClick = (e: MouseEvent) => {
 
 .file-selection-margin-bottom {
   margin-bottom: 3.5rem;
+}
+
+.select-all-checkbox {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-right: 0.75rem;
+  align-self: center;
+  accent-color: #ff7a1a;
+  cursor: pointer;
+  flex: none;
 }
 </style>
