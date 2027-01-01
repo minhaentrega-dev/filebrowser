@@ -34,6 +34,8 @@
     "search": "Pesquisar",
     "select": "Selecionar",
     "selectMultiple": "Selecionar múltiplos",
+    "selectAll": "Selecionar todos",
+    "clearSelection": "Limpar seleção",
     "share": "Compartilhar",
     "shell": "Alternar console",
     "submit": "Enviar",
