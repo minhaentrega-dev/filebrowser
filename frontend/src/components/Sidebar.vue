@@ -120,6 +120,7 @@ import { mapActions, mapState } from "pinia";
 import { useAuthStore } from "@/stores/auth";
 import { useFileStore } from "@/stores/file";
 import { useLayoutStore } from "@/stores/layout";
+import { useUploadStore } from "@/stores/upload";
 
 import * as auth from "@/utils/auth";
 import {
@@ -152,6 +153,7 @@ export default {
     ...mapState(useAuthStore, ["user", "isLoggedIn"]),
     ...mapState(useFileStore, ["isFiles", "reload"]),
     ...mapState(useLayoutStore, ["currentPromptName"]),
+    ...mapState(useUploadStore, ["pendingUploadCount"]),
     active() {
       return this.currentPromptName === "sidebar";
     },
@@ -205,7 +207,21 @@ export default {
     },
     logout: auth.logout,
   },
+  mounted() {
+    // Uso de disco ao vivo: polling leve (15s, só com a aba visível);
+    // o backend tem cache curto, então não pesa no mount.
+    this.usageTimer = setInterval(() => {
+      if (!document.hidden && this.isFiles) this.fetchUsage();
+    }, 15000);
+  },
   watch: {
+    // Upload terminou (ou fila mudou): atualiza na hora.
+    pendingUploadCount(now, before) {
+      if (before > 0 && now < before) this.fetchUsage();
+    },
+    reload() {
+      this.fetchUsage();
+    },
     $route: {
       handler(to) {
         if (to.path.includes("/files")) {
@@ -216,6 +232,7 @@ export default {
     },
   },
   unmounted() {
+    clearInterval(this.usageTimer);
     this.abortOngoingFetchUsage();
   },
 };

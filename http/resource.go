@@ -13,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	fberrors "github.com/filebrowser/filebrowser/v2/errors"
@@ -21,6 +22,16 @@ import (
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/spf13/afero"
 )
+
+// Cache curto do uso de disco: o frontend consulta periodicamente e o
+// statfs num mount remoto (rclone) não precisa rodar a cada pedido.
+var diskUsageCache = struct {
+	sync.Mutex
+	path  string
+	total uint64
+	used  uint64
+	at    time.Time
+}{}
 
 var resourceGetHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 	file, err := files.NewFileInfo(&files.FileOptions{
@@ -540,10 +551,21 @@ var diskUsage = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (
 		})
 	}
 
+	diskUsageCache.Lock()
+	if diskUsageCache.path == fPath && time.Since(diskUsageCache.at) < 10*time.Second {
+		total, used := diskUsageCache.total, diskUsageCache.used
+		diskUsageCache.Unlock()
+		return renderJSON(w, r, &DiskUsageResponse{Total: total, Used: used})
+	}
+	diskUsageCache.Unlock()
+
 	usage, err := disk.UsageWithContext(r.Context(), fPath)
 	if err != nil {
 		return errToStatus(err), err
 	}
+	diskUsageCache.Lock()
+	diskUsageCache.path, diskUsageCache.total, diskUsageCache.used, diskUsageCache.at = fPath, usage.Total, usage.Used, time.Now()
+	diskUsageCache.Unlock()
 	return renderJSON(w, r, &DiskUsageResponse{
 		Total: usage.Total,
 		Used:  usage.Used,
