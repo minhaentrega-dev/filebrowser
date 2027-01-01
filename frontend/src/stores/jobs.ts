@@ -1,8 +1,10 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import {
+  cancelJob,
   createJob,
   listJobs,
+  retryJob,
   type BackgroundJob,
   type JobAction,
 } from "@/api/jobs";
@@ -25,6 +27,9 @@ export const useJobsStore = defineStore("jobs", () => {
           !dismissed.value.has(j.id) &&
           (j.status === "pending" ||
             j.status === "running" ||
+            // Cancelado fica até dispensar (dá pra repetir); concluído/
+            // com erro some sozinho depois de 10 min.
+            j.status === "cancelled" ||
             (j.finishedAt ?? 0) > recent)
       )
       .slice(0, 5);
@@ -43,7 +48,10 @@ export const useJobsStore = defineStore("jobs", () => {
     // Job que terminou enquanto a aba estava aberta: atualiza a listagem.
     const justFinished = next.some(
       (j) =>
-        prevActive.has(j.id) && (j.status === "done" || j.status === "error")
+        prevActive.has(j.id) &&
+        (j.status === "done" ||
+          j.status === "error" ||
+          j.status === "cancelled")
     );
     if (justFinished) {
       try {
@@ -106,5 +114,35 @@ export const useJobsStore = defineStore("jobs", () => {
     dismissed.value = new Set([...dismissed.value, id]);
   };
 
-  return { jobs, visibleJobs, hasActive, start, refresh, enqueue, dismiss };
+  const applyOne = (job: BackgroundJob) => {
+    dismissed.value.delete(job.id);
+    jobs.value = [job, ...jobs.value.filter((j) => j.id !== job.id)];
+    schedule();
+  };
+
+  const cancel = async (id: string): Promise<BackgroundJob> => {
+    const job = await cancelJob(id);
+    applyOne(job);
+    void refresh();
+    return job;
+  };
+
+  const retry = async (id: string): Promise<BackgroundJob> => {
+    const job = await retryJob(id);
+    applyOne(job);
+    void refresh();
+    return job;
+  };
+
+  return {
+    jobs,
+    visibleJobs,
+    hasActive,
+    start,
+    refresh,
+    enqueue,
+    dismiss,
+    cancel,
+    retry,
+  };
 });

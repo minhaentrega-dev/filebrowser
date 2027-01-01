@@ -124,6 +124,9 @@
         </div>
         <div class="card-content">
           <p class="small">{{ t("vault.providersBody") }}</p>
+          <p v-if="connected" class="vault-ok" role="status">
+            {{ t("import.connected") }}
+          </p>
 
           <p v-if="vaultStore.loadingProviders" class="small">
             {{ t("files.loading") }}
@@ -230,6 +233,7 @@
 
 <script setup lang="ts">
 import { computed, inject, onMounted, reactive, ref } from "vue";
+import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { vaultErrorMessage, type VaultProvider } from "@/api/vault";
 import ProviderForm from "@/components/settings/ProviderForm.vue";
@@ -238,7 +242,10 @@ import { useVaultStore } from "@/stores/vault";
 import { lockVaultWithConfirm } from "@/utils/vault";
 
 const { t, locale } = useI18n();
+const route = useRoute();
 const vaultStore = useVaultStore();
+// Callback OAuth redireciona pra cá com ?connected=1.
+const connected = computed(() => route.query.connected === "1");
 const $showSuccess = inject<IToastSuccess>("$showSuccess")!;
 const $showError = inject<IToastError>("$showError")!;
 

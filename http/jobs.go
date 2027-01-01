@@ -21,6 +21,7 @@ import (
 	"github.com/filebrowser/filebrowser/v2/runner"
 	"github.com/filebrowser/filebrowser/v2/settings"
 	"github.com/filebrowser/filebrowser/v2/storage"
+	"github.com/filebrowser/filebrowser/v2/vault"
 )
 
 // Operações em segundo plano: apagar/copiar/mover viram um job persistido
@@ -46,11 +47,15 @@ type jobManager struct {
 	execMu sync.Mutex // serializa jobs: evita conflitos entre operações
 	mu     sync.Mutex
 	active map[string]bool
-	now    func() time.Time // relógio injetável (testes de retenção da lixeira)
+	// Importação: cancelamento e gerenciador do cofre.
+	cancels   map[string]context.CancelFunc
+	cancelled map[string]bool
+	vaultMgr  *vault.Manager
+	now       func() time.Time // relógio injetável (testes de retenção da lixeira)
 }
 
 func newJobManager(store *storage.Storage, server *settings.Server, fileCache FileCache) *jobManager {
-	return &jobManager{store: store, server: server, fileCache: fileCache, active: map[string]bool{}, now: time.Now}
+	return &jobManager{store: store, server: server, fileCache: fileCache, active: map[string]bool{}, cancels: map[string]context.CancelFunc{}, cancelled: map[string]bool{}, now: time.Now}
 }
 
 func (m *jobManager) launch(id string) {
@@ -98,7 +103,7 @@ func (m *jobManager) cleanup(userID uint) {
 	}
 	var finished []*jobs.Job
 	for _, j := range all {
-		if j.Status == jobs.StatusDone || j.Status == jobs.StatusError {
+		if j.Status == jobs.StatusDone || j.Status == jobs.StatusError || j.Status == jobs.StatusCancelled {
 			finished = append(finished, j)
 		}
 	}
@@ -136,8 +141,11 @@ func (m *jobManager) run(id string) error {
 	if err != nil {
 		return err
 	}
-	if job.Status == jobs.StatusDone || job.Status == jobs.StatusError {
+	if job.Status == jobs.StatusDone || job.Status == jobs.StatusError || job.Status == jobs.StatusCancelled {
 		return nil
+	}
+	if job.Action == jobs.ActionImport {
+		return m.runImport(job)
 	}
 	d, err := m.buildData(job.UserID)
 	if err != nil {

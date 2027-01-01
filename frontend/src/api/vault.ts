@@ -4,7 +4,33 @@ import { fetchURL, StatusError } from "./utils";
 // Contrato do backend em /api/vault/*. Segredos de provedor nunca voltam
 // nas respostas: só `hasSecret` indica que existe um guardado.
 
-export type ProviderType = "s3" | "sftp" | "webdav" | "local";
+export type ProviderType =
+  | "s3"
+  | "sftp"
+  | "webdav"
+  | "local"
+  // Principal herdado (config base do servidor); não é criável pelo painel.
+  | "storagebox"
+  | "drive"
+  | "onedrive"
+  | "dropbox"
+  | "icloud";
+
+// Tipos que conectam via OAuth (botão "Conectar com OAuth" ou token manual
+// do `rclone authorize`).
+export type OAuthProviderType = "drive" | "onedrive" | "dropbox";
+
+export const OAUTH_PROVIDER_TYPES: OAuthProviderType[] = [
+  "drive",
+  "onedrive",
+  "dropbox",
+];
+
+export function isOAuthProviderType(
+  type: ProviderType
+): type is OAuthProviderType {
+  return (OAUTH_PROVIDER_TYPES as ProviderType[]).includes(type);
+}
 
 export type ProviderFields = Record<string, string | number | undefined>;
 
@@ -65,11 +91,19 @@ export interface TestProviderResult {
 }
 
 // Campo secreto por tipo (mascarado no formulário; nunca volta do servidor).
+// Nos tipos OAuth o segredo é o token; no iCloud, a senha específica de app.
+// (clientSecret/trustToken também são secretos no servidor, mas o formulário
+// os trata como campos de senha à parte — ver ProviderForm.)
 export const SECRET_FIELD: Record<ProviderType, string | null> = {
   s3: "secretAccessKey",
   sftp: "password",
   webdav: "password",
   local: null,
+  storagebox: null,
+  drive: "token",
+  onedrive: "token",
+  dropbox: "token",
+  icloud: "password",
 };
 
 export function normalizeStatus(raw: Partial<VaultStatus>): VaultStatus {
@@ -196,4 +230,23 @@ export async function testVaultProvider(
   payload: TestProviderPayload
 ): Promise<TestProviderResult> {
   return postJSON<TestProviderResult>("/api/vault/providers/test", payload);
+}
+
+// Inicia o fluxo OAuth no servidor: devolve a URL de autorização do
+// provedor. O frontend abre essa URL em nova aba; o callback no servidor
+// cria o provedor e redireciona pra /import?connected=1 (ou
+// /settings/vault?connected=1). Erro vem como {error} ou texto puro —
+// use vaultErrorMessage pra exibir.
+export async function startOAuth(
+  type: OAuthProviderType,
+  name: string,
+  clientId: string,
+  clientSecret: string
+): Promise<{ url: string }> {
+  return postJSON<{ url: string }>("/api/vault/oauth/start", {
+    type,
+    name,
+    clientId,
+    clientSecret,
+  });
 }

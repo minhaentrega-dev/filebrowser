@@ -18,8 +18,77 @@ func fakeRclone(t *testing.T, dir string) string {
 # args: --config X <cmd> ...
 shift 2
 cmd="$1"; shift
+# resolve remote:caminho -> caminho local (vault/*-crypt = cofre bruto)
+resolve() {
+  case "$1" in
+    vault:*) echo "` + dir + `/vault-raw/${1#vault:}" ;;
+    *-crypt:*) echo "` + dir + `/vault-raw/${1#*-crypt:}" ;;
+    *:/*) echo "${1#*:}" ;;
+    *:*) echo "` + dir + `/remotes/${1%%:*}/${1#*:}" ;;
+    *) echo "$1" ;;
+  esac
+}
 case "$cmd" in
   lsd) echo "          -1 2027-01-01 00:00:00        -1 pasta"; exit 0 ;;
+  lsjson)
+    stat=0; target=""
+    for a in "$@"; do
+      case "$a" in
+        --stat) stat=1 ;;
+        --max-depth) ;;
+        1) ;;
+        *) target="$a" ;;
+      esac
+    done
+    p=$(resolve "$target")
+    if [ "$stat" = 1 ]; then
+      if [ -d "$p" ]; then echo "{\"Name\":\"x\",\"Size\":-1,\"IsDir\":true}";
+      elif [ -f "$p" ]; then sz=$(wc -c < "$p"); echo "{\"Name\":\"x\",\"Size\":$sz,\"IsDir\":false}";
+      else echo "not found" >&2; exit 1; fi
+      exit 0
+    fi
+    printf '['
+    first=1
+    for f in "$p"/*; do
+      [ -e "$f" ] || continue
+      name=$(basename "$f")
+      if [ -d "$f" ]; then isdir=true; sz=-1; else isdir=false; sz=$(wc -c < "$f"); fi
+      [ $first = 1 ] || printf ','
+      first=0
+      printf '{"Name":"%s","Size":%s,"IsDir":%s,"ModTime":"2027-01-01T00:00:00Z"}' "$name" "$sz" "$isdir"
+    done
+    printf ']'
+    exit 0 ;;
+  size)
+    target=""
+    for a in "$@"; do case "$a" in --json) ;; *) target="$a" ;; esac; done
+    p=$(resolve "$target")
+    if [ -f "$p" ]; then count=1; bytes=$(wc -c < "$p");
+    else count=$(find "$p" -type f | wc -l); bytes=$(find "$p" -type f -exec wc -c {} + | tail -1 | awk '{print $1}'); fi
+    echo "{\"count\":$count,\"bytes\":${bytes:-0}}"
+    exit 0 ;;
+  copy|copyto)
+    src=""; dst=""; ignore=0
+    for a in "$@"; do
+      case "$a" in
+        --ignore-existing) ignore=1 ;;
+        --*) ;;
+        *) if [ -z "$src" ]; then src="$a"; elif [ -z "$dst" ]; then dst="$a"; fi ;;
+      esac
+    done
+    # pula valores de flags com argumento (--transfers 2 etc.): src/dst sao os que contem :
+    sp=$(resolve "$src"); dp=$(resolve "$dst")
+    echo "Transferred:   	  10 B / 10 B, 100%, 10 B/s, ETA 0s" >&2
+    echo "Transferred:            1 / 1, 100%" >&2
+    if [ "$cmd" = copyto ]; then
+      mkdir -p "$(dirname "$dp")"
+      if [ $ignore = 1 ] && [ -e "$dp" ]; then exit 0; fi
+      cp "$sp" "$dp"
+    else
+      mkdir -p "$dp"
+      if [ $ignore = 1 ]; then cp -rn "$sp"/. "$dp"/ 2>/dev/null || true; else cp -r "$sp"/. "$dp"/; fi
+    fi
+    exit 0 ;;
   mount)
     remote="$1"; mp="$2"
     mkdir -p "$mp"

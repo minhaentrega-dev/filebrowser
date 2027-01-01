@@ -136,14 +136,19 @@ type Manager struct {
 	events        []Event
 	// ActivityFunc diz se há upload/job em andamento (adia o auto-lock).
 	ActivityFunc func() bool
-	now          func() time.Time
+	// OnUnlock é chamado após desbloquear (retomar importações pausadas).
+	OnUnlock func()
+	// importCancels: importações em andamento, canceladas ao trancar.
+	importCancels map[string]context.CancelFunc
+	oauthPending  map[string]*oauthPending
+	now           func() time.Time
 }
 
 func New(cfg Config) (*Manager, error) {
 	if cfg.RcloneBin == "" {
 		cfg.RcloneBin = "rclone"
 	}
-	m := &Manager{cfg: cfg, procs: map[string]*mountProc{}, now: time.Now}
+	m := &Manager{cfg: cfg, procs: map[string]*mountProc{}, importCancels: map[string]context.CancelFunc{}, oauthPending: map[string]*oauthPending{}, now: time.Now}
 	if err := os.MkdirAll(cfg.RunDir, 0700); err != nil {
 		return nil, err
 	}
@@ -415,6 +420,8 @@ func baseRemote(p *Provider) string {
 		return "prov-" + p.ID + ":" + strings.Trim(f["path"], "/")
 	case "local":
 		return "prov-" + p.ID + ":" + f["path"]
+	case "drive", "onedrive", "dropbox", "icloud":
+		return "prov-" + p.ID + ":" + strings.Trim(f["path"], "/")
 	}
 	return "prov-" + p.ID + ":"
 }
@@ -481,6 +488,43 @@ func writeProviderSection(b *strings.Builder, p *Provider, masterPassword string
 		fmt.Fprintf(b, "type = webdav\nurl = %s\nvendor = other\nuser = %s\npass = %s\n", f["url"], f["user"], obs)
 	case "local":
 		b.WriteString("type = local\n")
+	case "drive", "onedrive", "dropbox":
+		// OAuth: token (JSON do rclone) + client_id/secret próprios.
+		// O rclone renova o access token sozinho; o token renovado é
+		// recolhido da config tmpfs e recifrado ao trancar.
+		rcloneType := map[string]string{"drive": "drive", "onedrive": "onedrive", "dropbox": "dropbox"}[p.Type]
+		fmt.Fprintf(b, "type = %s\n", rcloneType)
+		if f["clientId"] != "" {
+			fmt.Fprintf(b, "client_id = %s\n", f["clientId"])
+		}
+		if f["clientSecret"] != "" {
+			fmt.Fprintf(b, "client_secret = %s\n", f["clientSecret"])
+		}
+		fmt.Fprintf(b, "token = %s\n", f["token"])
+		if p.Type == "drive" {
+			b.WriteString("scope = drive\n")
+		}
+		if p.Type == "onedrive" {
+			if f["driveId"] != "" {
+				fmt.Fprintf(b, "drive_id = %s\n", f["driveId"])
+			}
+			driveType := f["driveType"]
+			if driveType == "" {
+				driveType = "personal"
+			}
+			fmt.Fprintf(b, "drive_type = %s\n", driveType)
+		}
+	case "icloud":
+		// Experimental (rclone iclouddrive): Apple ID + senha específica
+		// de app; 2FA pode exigir trust_token e a sessão expira.
+		obs, err := obscurePassword(f["password"])
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(b, "type = iclouddrive\napple_id = %s\npassword = %s\n", f["appleId"], obs)
+		if f["trustToken"] != "" {
+			fmt.Fprintf(b, "trust_token = %s\n", f["trustToken"])
+		}
 	default:
 		return fmt.Errorf("tipo de provedor desconhecido: %s", p.Type)
 	}
@@ -733,6 +777,9 @@ func (m *Manager) Unlock(password string) error {
 	m.unlockedSince = m.now()
 	m.scheduleAutoLockLocked()
 	m.eventLocked("cofre desbloqueado pelo painel")
+	if m.OnUnlock != nil {
+		go m.OnUnlock()
+	}
 	return nil
 }
 
@@ -758,6 +805,13 @@ func (m *Manager) Lock() {
 }
 
 func (m *Manager) lockLocked() {
+	// Importações em andamento pausam (retomam no próximo desbloqueio,
+	// pulando o que já copiou) e tokens OAuth renovados pelo rclone são
+	// recolhidos da config tmpfs e recifrados antes de apagar a config.
+	for _, cancel := range m.importCancels {
+		cancel()
+	}
+	m.syncTokensLocked()
 	// Secundários primeiro (estão dentro do principal).
 	for _, p := range m.st.Providers {
 		if !p.Primary {
@@ -847,7 +901,7 @@ func slugify(name string) string {
 	return strings.Trim(s, "-")
 }
 
-var secretFields = map[string]bool{"secretAccessKey": true, "password": true, "rawConfig": true}
+var secretFields = map[string]bool{"secretAccessKey": true, "password": true, "rawConfig": true, "token": true, "clientSecret": true, "trustToken": true}
 
 // PublicFields devolve os campos não-secretos pra UI.
 func (p *Provider) PublicFields() map[string]string {
@@ -897,6 +951,14 @@ func validateProvider(p *Provider) error {
 	case "local":
 		if !filepath.IsAbs(f["path"]) {
 			return errors.New("pasta local precisa de caminho absoluto")
+		}
+	case "drive", "onedrive", "dropbox":
+		if f["token"] == "" {
+			return errors.New("conecte com OAuth ou cole o token do rclone authorize")
+		}
+	case "icloud":
+		if f["appleId"] == "" || f["password"] == "" {
+			return errors.New("iCloud precisa de Apple ID e senha específica de app")
 		}
 	default:
 		return fmt.Errorf("tipo não suportado: %s", p.Type)

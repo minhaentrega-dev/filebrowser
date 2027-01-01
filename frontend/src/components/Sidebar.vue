@@ -51,6 +51,15 @@
       <div v-if="user.perm.admin">
         <button
           class="action"
+          @click="toImport"
+          :aria-label="$t('sidebar.import')"
+          :title="$t('sidebar.import')"
+        >
+          <i class="material-icons">cloud_download</i>
+          <span>{{ $t("sidebar.import") }}</span>
+        </button>
+        <button
+          class="action"
           @click="toGlobalSettings"
           :aria-label="$t('sidebar.settings')"
           :title="$t('sidebar.settings')"
@@ -210,6 +219,10 @@ export default {
     },
     toTrash() {
       this.$router.push({ path: "/trash" });
+      this.closeHovers();
+    },
+    toImport() {
+      this.$router.push({ path: "/import" });
       this.closeHovers();
     },
     toAccountSettings() {

@@ -81,7 +81,11 @@ func NewHandler(
 	api.Handle("/jobs", monkey(jobMgr.createHandler(), "")).Methods("POST")
 	api.Handle("/jobs", monkey(jobMgr.listHandler(), "")).Methods("GET")
 	api.Handle("/jobs/{id:[0-9a-f]+}", monkey(jobMgr.getHandler(), "")).Methods("GET")
-	jobMgr.resume() // retoma operações interrompidas por restart
+	api.Handle("/jobs/{id:[0-9a-f]+}/cancel", monkey(jobMgr.cancelHandler(), "")).Methods("POST")
+	api.Handle("/jobs/{id:[0-9a-f]+}/retry", monkey(jobMgr.retryHandler(), "")).Methods("POST")
+	api.Handle("/import/browse", monkey(jobMgr.importBrowseHandler(), "")).Methods("POST")
+	api.Handle("/import/estimate", monkey(jobMgr.importEstimateHandler(), "")).Methods("POST")
+	api.Handle("/import", monkey(jobMgr.importCreateHandler(), "")).Methods("POST")
 
 	// Cofre gerenciado pelo painel (MinhaNuvem): montagem rclone +
 	// provedores. Desligado quando VaultStatePath está vazio.
@@ -101,6 +105,8 @@ func NewHandler(
 		}
 		vaultMgr = mgr
 		activeVault = mgr
+		jobMgr.vaultMgr = mgr
+		mgr.OnUnlock = func() { jobMgr.resume() } // retoma importações pausadas
 		mgr.ActivityFunc = func() bool {
 			jobMgr.mu.Lock()
 			defer jobMgr.mu.Unlock()
@@ -118,7 +124,10 @@ func NewHandler(
 	api.Handle("/vault/providers/test", monkey(vaultProviderTestHandler(vaultMgr), "")).Methods("POST")
 	api.Handle("/vault/providers/{id}", monkey(vaultProviderUpdateHandler(vaultMgr), "")).Methods("PUT")
 	api.Handle("/vault/providers/{id}", monkey(vaultProviderDeleteHandler(vaultMgr), "")).Methods("DELETE")
+	api.Handle("/vault/oauth/start", monkey(oauthStartHandler(vaultMgr), "")).Methods("POST")
+	r.HandleFunc("/api/vault/oauth/callback", oauthCallbackHandler(vaultMgr, server.BaseURL)).Methods("GET")
 
+	jobMgr.resume() // retoma operações interrompidas por restart (após o cofre)
 	api.Handle("/trash", monkey(jobMgr.trashListHandler(), "")).Methods("GET")
 	api.Handle("/trash/delete", monkey(jobMgr.trashDeleteHandler(), "")).Methods("POST")
 	api.Handle("/trash/empty", monkey(jobMgr.trashEmptyHandler(), "")).Methods("POST")
