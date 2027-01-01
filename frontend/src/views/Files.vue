@@ -26,6 +26,7 @@
 import {
   computed,
   defineAsyncComponent,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   onUnmounted,
@@ -45,6 +46,7 @@ import { useRoute } from "vue-router";
 import FileListing from "@/views/files/FileListing.vue";
 import { StatusError } from "@/api/utils";
 import { name } from "../utils/constants";
+import { listingSignature } from "@/utils/listing";
 
 const Editor = defineAsyncComponent(() => import("@/views/files/Editor.vue"));
 const Preview = defineAsyncComponent(() => import("@/views/files/Preview.vue"));
@@ -85,15 +87,70 @@ const currentView = computed(() => {
   }
 });
 
+// Listagem ao vivo: polling leve (12s, só aba visível, só pasta atual —
+// nunca recursivo) + atualização imediata nos eventos locais (reload).
+// Silenciosa: sem spinner, preserva seleção (updateRequest casa por URL),
+// scroll, ordenação e busca; só re-renderiza se a assinatura mudar.
+// Com modal aberto (renomear, apagar, busca...), adia até fechar.
+const LIVE_REFRESH_MS = 12000;
+let liveTimer: number | null = null;
+let silentInFlight = false;
+let silentDeferred = false;
+
+const silentRefresh = async () => {
+  if (silentInFlight || layoutStore.loading || error.value) return;
+  if (!fileStore.req?.isDir || document.visibilityState !== "visible")
+    return;
+  if (layoutStore.prompts.length > 0) {
+    silentDeferred = true;
+    return;
+  }
+  silentInFlight = true;
+  const path = route.path;
+  const scrollY = window.scrollY;
+  const controller = new AbortController();
+  try {
+    const res = await api.fetch(path, controller.signal);
+    // Navegou pra outro lugar ou abriu modal enquanto buscava: descarta/adia.
+    if (route.path !== path || !res.isDir) return;
+    if (layoutStore.prompts.length > 0) {
+      silentDeferred = true;
+      return;
+    }
+    if (
+      listingSignature(res.items) ===
+      listingSignature(fileStore.req?.items)
+    ) {
+      return; // nada mudou: não mexe na tela
+    }
+    fileStore.updateRequest(res);
+    await nextTick();
+    if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
+  } catch {
+    // Falha transitória (rede/mount): próximo polling tenta de novo,
+    // sem derrubar a listagem atual.
+  } finally {
+    silentInFlight = false;
+  }
+};
+
 // Define hooks
 onMounted(() => {
   fetchData();
   fileStore.isFiles = true;
   window.addEventListener("keydown", keyEvent);
+  document.addEventListener("visibilitychange", onVisibility);
+  liveTimer = window.setInterval(() => void silentRefresh(), LIVE_REFRESH_MS);
 });
+
+const onVisibility = () => {
+  if (document.visibilityState === "visible") void silentRefresh();
+};
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", keyEvent);
+  document.removeEventListener("visibilitychange", onVisibility);
+  if (liveTimer !== null) window.clearInterval(liveTimer);
 });
 
 onUnmounted(() => {
@@ -109,8 +166,26 @@ watch(route, () => {
   fetchData();
 });
 watch(reload, (newValue) => {
-  newValue && fetchData();
+  if (!newValue) return;
+  // Evento local (upload/job terminou, criar, renomear, apagar, ordenar):
+  // se já estamos na listagem, atualiza silencioso na hora; senão, normal.
+  if (fileStore.req?.isDir && !error.value) {
+    fileStore.reload = false;
+    void silentRefresh();
+  } else {
+    fetchData();
+  }
 });
+// Modal fechou com atualização adiada: aplica agora.
+watch(
+  () => layoutStore.prompts.length,
+  (len) => {
+    if (len === 0 && silentDeferred) {
+      silentDeferred = false;
+      void silentRefresh();
+    }
+  }
+);
 
 // Define functions
 

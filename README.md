@@ -95,5 +95,5 @@ Todo o crédito pela base é do projeto original e de seus contribuidores. 🙏
 [Apache-2.0](LICENSE), a mesma do projeto original.
 
 <div align="center">
-<sub>Feito e mantido pela <b>Minha Entrega Tecnologia</b> · Itabaiana, Sergipe 🇧🇷</sub>
+<sub>Feito e mantido por <b>Fabricio Andrade</b> · Itabaiana, Sergipe 🇧🇷</sub>
 </div>
