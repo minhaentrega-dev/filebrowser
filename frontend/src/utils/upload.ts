@@ -1,21 +1,14 @@
 import { useLayoutStore } from "@/stores/layout";
-import { useUploadStore } from "@/stores/upload";
+import { useUploadStore, type EnqueueEntry } from "@/stores/upload";
 import url from "@/utils/url";
 import { files as api } from "@/api";
 import { removePrefix } from "@/api/utils";
+import buttons from "@/utils/buttons";
 
 /**
- * The path used to detect conflicts against the server's recursive listing.
- *
- * It MUST be the raw, un-encoded path relative to the destination:
- *  - `fullPath` is set for folder uploads and drag & drop (e.g. "sub/file.txt").
- *  - `name` is the leaf for every other case (copy/move/paste/single upload),
- *    which is always a flat top-level entry.
- *
- * We never key on `item.to`: it is URL-encoded (`dest + encodeURIComponent(name)`)
- * and would miss conflicts for any name with encodable characters (spaces, "#",
- * non-ASCII, ...), surfacing a raw 409 error instead of the conflict modal.
- * @param item
+ * Chave de conflito: caminho cru (não codificado) relativo ao destino.
+ * `fullPath` em upload de pasta/drag&drop, `name` nos demais casos.
+ * Nunca usar `item.to` (URL-encoded) — perderia conflitos com espaços/#.
  */
 function conflictKey(item: UploadEntry): string {
   return (item.fullPath || item.name).replace(/^\/+/, "");
@@ -28,46 +21,6 @@ type ServerConflictEntry = {
   modified: string;
   isDir?: boolean;
 };
-
-async function fetchConflictEntries(
-  basePath: string,
-  files: UploadList,
-  recursive: boolean
-): Promise<ServerConflictEntry[]> {
-  const destination = await api.fetch(basePath);
-  const items: ServerConflictEntry[] = destination.items ?? [];
-  if (!recursive) return items;
-
-  // Só varre recursivamente as pastas de topo que JÁ existem no destino.
-  // Pasta nova (caso comum) não pode conflitar abaixo dela, então dispensa
-  // a varredura da árvore inteira do destino — que num destino grande
-  // (ex.: mount rclone) segurava o início do upload por muito tempo.
-  const topSegments = new Set(
-    files
-      .map((file) => conflictKey(file).split("/")[0])
-      .filter((segment) => segment.length > 0)
-  );
-  const existingDirs = items.filter(
-    (item) => item.isDir && topSegments.has(item.name)
-  );
-  if (existingDirs.length === 0) return items;
-
-  const base = basePath.endsWith("/") ? basePath : basePath + "/";
-  const nested = await Promise.all(
-    existingDirs.map((dir) =>
-      api.fetchAll(base + encodeURIComponent(dir.name) + "/")
-    )
-  );
-  return items.concat(...nested);
-}
-
-/**
- * Whether any entry lands below the destination rather than directly in it.
- * Only then does conflict detection need the whole destination tree.
- */
-function hasNestedEntries(files: UploadList): boolean {
-  return files.some((file) => conflictKey(file).includes("/"));
-}
 
 function conflictPath(entry: ServerConflictEntry): string {
   return entry.path.replace(/\\/g, "/");
@@ -94,8 +47,6 @@ function buildConflictMap(
   const serverMap = new Map<string, ServerConflictEntry>();
   const normBase = decodePath(removePrefix(basePath)).replace(/\/+$/, "");
   for (const entry of serverEntries) {
-    // A Windows server may return OS-native backslash separators; normalize to
-    // forward slashes so the prefix strip and key lookup line up.
     const path = conflictPath(entry);
     const key = includeDirectories
       ? entry.name
@@ -104,27 +55,19 @@ function buildConflictMap(
         : path;
     serverMap.set(key.replace(/^\/+/, ""), entry);
   }
-
   return serverMap;
 }
 
 /**
- * Return the entries from `files` that already exist under `basePath` on the
- * server, so the caller can prompt the user to overwrite/rename/skip.
+ * Conflitos de nível superior apenas, com UMA listagem do destino.
  *
- * Directory handling differs by action, hence `includeDirectories`:
- *  - Upload (false): existing folders are silently merged, so only files count.
- *  - Copy/move (true): these move flat top-level selections, so a same-named
- *    direct child is the only preflight conflict the backend will reject.
- *
- * The destination tree is only walked recursively when an entry actually lands
- * below the destination (a folder upload). Walking it for a flat upload made
- * pressing Upload wait on a full server-side walk of the whole subtree before
- * a single byte was sent, which reads as a frozen UI on a large destination.
- *
- * @param files              - flat upload list to check
- * @param basePath           - server destination path (e.g. "/files/uploads/")
- * @param includeDirectories - report directories as conflicts (copy/move)
+ * NUNCA varrer recursivamente a árvore do destino antes de enviar:
+ * com a pasta já existente num mount rclone (104 mil arquivos), a
+ * varredura levava minutos/horas, nada era enviado e a aba parecia
+ * congelada (e comia GBs de RAM com a listagem inteira em memória).
+ * Upload de pasta pra destino existente usa política única
+ * (pular existentes / sobrescrever) decidida antes, e o 409 por
+ * arquivo no envio resolve o resto — ver startUpload*.
  */
 export async function checkConflict(
   files: UploadList,
@@ -133,29 +76,23 @@ export async function checkConflict(
 ): Promise<ConflictingResource[]> {
   if (files.length === 0) return [];
 
-  const recursive = !includeDirectories && hasNestedEntries(files);
-
-  let serverEntries: ServerConflictEntry[];
+  let items: ServerConflictEntry[];
   try {
-    serverEntries = await fetchConflictEntries(basePath, files, recursive);
+    const destination = await api.fetch(basePath);
+    items = destination.items ?? [];
   } catch {
-    // The destination doesn't exist yet, so nothing can conflict.
     return [];
   }
 
-  const serverMap = buildConflictMap(
-    serverEntries,
-    basePath,
-    includeDirectories
-  );
-
+  const serverMap = buildConflictMap(items, basePath, includeDirectories);
   const conflicts: ConflictingResource[] = [];
   files.forEach((file, index) => {
-    if (file.isDir && !includeDirectories) return; // see directory note above
-
-    const server = serverMap.get(conflictKey(file));
+    if (file.isDir && !includeDirectories) return;
+    const key = conflictKey(file);
+    // Aninhado: conflito resolvido pela política + 409 no envio.
+    if (!includeDirectories && key.includes("/")) return;
+    const server = serverMap.get(key);
     if (!server) return;
-
     conflicts.push({
       index,
       name: conflictPath(server),
@@ -165,131 +102,60 @@ export async function checkConflict(
       isSmallerOnServer: file.size > server.size,
     });
   });
-
   return conflicts;
 }
 
-const yieldToUI = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-/**
- * Monta a lista de upload a partir do seletor de arquivos em lotes,
- * cedendo a thread pra UI entre eles: pasta com dezenas de milhares de
- * arquivos não trava a tela nem atrasa o feedback visual.
- */
-export async function collectUploadFiles(
-  files: FileList,
-  onProgress?: (count: number, totalBytes: number) => void
-): Promise<UploadList> {
-  const folderUpload = !!files[0]?.webkitRelativePath;
-  const uploadFiles: UploadList = [];
-  let totalBytes = 0;
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    totalBytes += file.size;
-    uploadFiles.push({
-      file,
-      name: file.name,
-      size: file.size,
-      isDir: false,
-      fullPath: folderUpload ? file.webkitRelativePath : undefined,
-    });
-    if ((i + 1) % 500 === 0) {
-      onProgress?.(uploadFiles.length, totalBytes);
-      await yieldToUI();
-    }
+/** Quais pastas de topo já existem no destino (uma listagem só). */
+export async function existingTopDirs(
+  basePath: string,
+  topSegments: string[]
+): Promise<string[]> {
+  try {
+    const destination = await api.fetch(basePath);
+    const items: ServerConflictEntry[] = destination.items ?? [];
+    const tops = new Set(topSegments);
+    return items
+      .filter((item) => item.isDir && tops.has(item.name))
+      .map((item) => item.name);
+  } catch {
+    return [];
   }
-  onProgress?.(uploadFiles.length, totalBytes);
-  return uploadFiles;
 }
 
-export function scanFiles(
-  dt: DataTransfer,
-  onProgress?: (count: number) => void
-): Promise<UploadList | FileList> {
+export type FolderPolicy = "skip" | "overwrite";
+
+/** Pergunta a política pra pasta que já existe no destino. */
+export function askFolderPolicy(names: string[]): Promise<FolderPolicy | null> {
+  const layoutStore = useLayoutStore();
   return new Promise((resolve) => {
-    let reading = 0;
-    const contents: UploadList = [];
-
-    if (dt.items) {
-      // ts didn't like the for of loop even tho
-      // it is the official example on MDN
-      // for (const item of dt.items) {
-      for (let i = 0; i < dt.items.length; i++) {
-        const item = dt.items[i];
-        if (
-          item.kind === "file" &&
-          typeof item.webkitGetAsEntry === "function"
-        ) {
-          const entry = item.webkitGetAsEntry();
-          entry && readEntry(entry);
-        }
+    let settled = false;
+    const settle = (value: FolderPolicy | null) => {
+      if (!settled) {
+        settled = true;
+        resolve(value);
       }
-    } else {
-      resolve(dt.files);
-    }
-
-    function readEntry(entry: FileSystemEntry, directory = ""): void {
-      if (entry.isFile) {
-        reading++;
-        (entry as FileSystemFileEntry).file((file) => {
-          reading--;
-
-          contents.push({
-            file,
-            name: file.name,
-            size: file.size,
-            isDir: false,
-            fullPath: `${directory}${file.name}`,
-          });
-          if (contents.length % 100 === 0) onProgress?.(contents.length);
-
-          if (reading === 0) {
-            resolve(contents);
-          }
-        });
-      } else if (entry.isDirectory) {
-        const dir = {
-          isDir: true,
-          size: 0,
-          fullPath: `${directory}${entry.name}`,
-          name: entry.name,
-        };
-
-        contents.push(dir);
-
-        readReaderContent(
-          (entry as FileSystemDirectoryEntry).createReader(),
-          `${directory}${entry.name}`
-        );
-      }
-    }
-
-    function readReaderContent(
-      reader: FileSystemDirectoryReader,
-      directory: string
-    ): void {
-      reading++;
-
-      reader.readEntries((entries) => {
-        reading--;
-        if (entries.length > 0) {
-          const dirWithSlash = directory.endsWith("/")
-            ? directory
-            : `${directory}/`;
-          for (const entry of entries) {
-            readEntry(entry, dirWithSlash);
-          }
-
-          readReaderContent(reader, dirWithSlash);
-        }
-
-        if (reading === 0) {
-          resolve(contents);
-        }
-      });
-    }
+    };
+    layoutStore.showHover({
+      prompt: "folder-exists",
+      props: { names },
+      confirm: (_event: Event, choice: FolderPolicy) => {
+        layoutStore.closeHovers();
+        settle(choice);
+      },
+      close: async () => {
+        settle(null);
+        return "";
+      },
+    });
   });
 }
+
+const yieldToUI = () =>
+  new Promise<void>((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => resolve();
+    channel.port2.postMessage(null);
+  });
 
 function detectType(mimetype: string): ResourceType {
   if (mimetype.startsWith("video")) return "video";
@@ -300,37 +166,317 @@ function detectType(mimetype: string): ResourceType {
   return "blob";
 }
 
-export function handleFiles(
+function toEnqueueEntry(
+  file: UploadEntry,
+  base: string,
+  overwrite: boolean,
+  skipExisting: boolean
+): EnqueueEntry {
+  let path = base;
+  if (file.fullPath !== undefined) {
+    path += url.encodePath(file.fullPath);
+  } else {
+    path += url.encodeRFC5987ValueChars(file.name);
+  }
+  if (file.isDir) path += "/";
+  return {
+    path,
+    name: file.name,
+    file: file.file ?? null,
+    overwrite: file.overwrite || overwrite,
+    skipExisting,
+    type: file.isDir ? "dir" : detectType((file.file as File).type),
+  };
+}
+
+/**
+ * Enfileira uma lista já coletada em lotes, cedendo a UI entre eles.
+ * (Antes: um upload() por arquivo, cada um persistindo a fila inteira
+ * no localStorage — O(n²) que congelava a aba em pasta grande.)
+ */
+export async function handleFiles(
   files: UploadList,
   base: string,
-  overwrite = false
+  overwrite = false,
+  skipExisting = false
 ) {
   const uploadStore = useUploadStore();
-  const layoutStore = useLayoutStore();
-
-  layoutStore.closeHovers();
-
-  for (const file of files) {
-    let path = base;
-
-    if (file.fullPath !== undefined) {
-      path += url.encodePath(file.fullPath);
-    } else {
-      path += url.encodeRFC5987ValueChars(file.name);
-    }
-
-    if (file.isDir) {
-      path += "/";
-    }
-
-    const type = file.isDir ? "dir" : detectType((file.file as File).type);
-
-    uploadStore.upload(
-      path,
-      file.name,
-      file.file ?? null,
-      file.overwrite || overwrite,
-      type
-    );
+  useLayoutStore().closeHovers();
+  for (let i = 0; i < files.length; i += 500) {
+    const chunk = files
+      .slice(i, i + 500)
+      .map((f) => toEnqueueEntry(f, base, overwrite, skipExisting));
+    uploadStore.enqueueMany(chunk);
+    if (i + 500 < files.length) await yieldToUI();
   }
+}
+
+/**
+ * Upload a partir do seletor (arquivos ou pasta) em streaming:
+ * enumera e enfileira em lotes com backpressure — os primeiros
+ * arquivos começam a enviar em segundos e a memória fica contida
+ * mesmo com 100 mil+ arquivos. Nada de coletar tudo antes.
+ */
+export async function startUploadFromFileList(
+  files: FileList,
+  base: string
+): Promise<void> {
+  const uploadStore = useUploadStore();
+  const layoutStore = useLayoutStore();
+  if (files.length === 0) return;
+
+  const folderUpload = !!files[0]?.webkitRelativePath;
+  const prep = uploadStore.beginPreparing(files.length);
+
+  let overwrite = false;
+  let skipExisting = true;
+
+  if (folderUpload) {
+    const top = files[0].webkitRelativePath.split("/")[0];
+    const existing = await existingTopDirs(base, [top]);
+    if (uploadStore.isPreparingAborted(prep)) return;
+    if (existing.length > 0) {
+      buttons.done("upload");
+      const policy = await askFolderPolicy(existing);
+      if (policy === null || uploadStore.isPreparingAborted(prep)) {
+        uploadStore.endPreparing(prep);
+        return;
+      }
+      overwrite = policy === "overwrite";
+      skipExisting = policy === "skip";
+      buttons.loading("upload");
+    }
+  } else if (files.length <= 5000) {
+    // Arquivos soltos: modal de conflito clássico (listagem de topo).
+    const entries = await collectUploadFiles(files, (count, bytes) =>
+      uploadStore.updatePreparing(count, bytes)
+    );
+    const conflict = await checkConflict(entries, base);
+    if (!uploadStore.endPreparing(prep)) return;
+    if (conflict.length > 0) {
+      buttons.done("upload");
+      layoutStore.showHover({
+        prompt: "resolve-conflict",
+        props: { conflict, isUploadAction: true },
+        confirm: (event: Event, result: Array<ConflictingResource>) => {
+          event.preventDefault();
+          layoutStore.closeHovers();
+          for (let i = result.length - 1; i >= 0; i--) {
+            const item = result[i];
+            if (item.checked.length == 2) continue;
+            else if (item.checked.length == 1 && item.checked[0] == "origin")
+              entries[item.index].overwrite = true;
+            else entries.splice(item.index, 1);
+          }
+          if (entries.length > 0) void handleFiles(entries, base);
+        },
+      });
+      return;
+    }
+    await handleFiles(entries, base);
+    return;
+  }
+
+  // Streaming com backpressure.
+  let totalBytes = 0;
+  let chunk: EnqueueEntry[] = [];
+  let sliceStart = performance.now();
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    totalBytes += file.size;
+    chunk.push(
+      toEnqueueEntry(
+        {
+          file,
+          name: file.name,
+          size: file.size,
+          isDir: false,
+          fullPath: folderUpload ? file.webkitRelativePath : undefined,
+        },
+        base,
+        overwrite,
+        skipExisting
+      )
+    );
+    if (chunk.length >= 500) {
+      uploadStore.enqueueMany(chunk);
+      chunk = [];
+      uploadStore.updatePreparing(i + 1, totalBytes);
+      if (!(await uploadStore.waitForQueueRoom(prep))) {
+        uploadStore.endPreparing(prep);
+        return;
+      }
+      // Cede a UI se o lote demorou (enumeração lenta no Firefox).
+      if (performance.now() - sliceStart > 12) {
+        await yieldToUI();
+        sliceStart = performance.now();
+      }
+    }
+  }
+  if (chunk.length > 0) uploadStore.enqueueMany(chunk);
+  uploadStore.updatePreparing(files.length, totalBytes);
+  uploadStore.endPreparing(prep);
+}
+
+/**
+ * Drag & drop: varre as entradas e enfileira em lotes conforme acha,
+ * com a mesma política de pasta existente e backpressure.
+ */
+export async function startUploadFromDrop(
+  dt: DataTransfer,
+  base: string
+): Promise<void> {
+  const uploadStore = useUploadStore();
+  const tops: string[] = [];
+  const entries: FileSystemEntry[] = [];
+  if (dt.items) {
+    for (let i = 0; i < dt.items.length; i++) {
+      const item = dt.items[i];
+      if (item.kind === "file" && typeof item.webkitGetAsEntry === "function") {
+        const entry = item.webkitGetAsEntry();
+        if (entry) {
+          entries.push(entry);
+          if (entry.isDirectory) tops.push(entry.name);
+        }
+      }
+    }
+  }
+  if (entries.length === 0) {
+    if (dt.files.length > 0) await startUploadFromFileList(dt.files, base);
+    return;
+  }
+
+  const prep = uploadStore.beginPreparing();
+  let overwrite = false;
+  let skipExisting = true;
+  if (tops.length > 0) {
+    const existing = await existingTopDirs(base, tops);
+    if (uploadStore.isPreparingAborted(prep)) return;
+    if (existing.length > 0) {
+      buttons.done("upload");
+      const policy = await askFolderPolicy(existing);
+      if (policy === null || uploadStore.isPreparingAborted(prep)) {
+        uploadStore.endPreparing(prep);
+        return;
+      }
+      overwrite = policy === "overwrite";
+      skipExisting = policy === "skip";
+      buttons.loading("upload");
+    }
+  }
+
+  let found = 0;
+  let totalBytes = 0;
+  let chunk: EnqueueEntry[] = [];
+  const flush = async (): Promise<boolean> => {
+    if (chunk.length === 0) return true;
+    uploadStore.enqueueMany(chunk);
+    chunk = [];
+    uploadStore.updatePreparing(found, totalBytes);
+    return uploadStore.waitForQueueRoom(prep);
+  };
+
+  await new Promise<void>((resolve) => {
+    let reading = 0;
+    let stopped = false;
+    const maybeDone = () => {
+      if (reading === 0) resolve();
+    };
+    const push = (entry: UploadEntry) => {
+      found++;
+      totalBytes += entry.size;
+      chunk.push(toEnqueueEntry(entry, base, overwrite, skipExisting));
+      if (chunk.length >= 500 && !stopped) {
+        reading++;
+        void flush().then((ok) => {
+          if (!ok) stopped = true;
+          reading--;
+          maybeDone();
+        });
+      }
+    };
+    const readEntry = (entry: FileSystemEntry, directory = ""): void => {
+      if (stopped) return;
+      if (entry.isFile) {
+        reading++;
+        (entry as FileSystemFileEntry).file((file) => {
+          reading--;
+          if (!stopped) {
+            push({
+              file,
+              name: file.name,
+              size: file.size,
+              isDir: false,
+              fullPath: `${directory}${file.name}`,
+            });
+          }
+          maybeDone();
+        });
+      } else if (entry.isDirectory) {
+        push({
+          isDir: true,
+          size: 0,
+          fullPath: `${directory}${entry.name}`,
+          name: entry.name,
+        });
+        readReader(
+          (entry as FileSystemDirectoryEntry).createReader(),
+          `${directory}${entry.name}`
+        );
+      }
+    };
+    const readReader = (
+      reader: FileSystemDirectoryReader,
+      directory: string
+    ): void => {
+      reading++;
+      reader.readEntries((batch) => {
+        reading--;
+        if (batch.length > 0 && !stopped) {
+          const dir = directory.endsWith("/") ? directory : `${directory}/`;
+          for (const entry of batch) readEntry(entry, dir);
+          readReader(reader, dir);
+        }
+        maybeDone();
+      });
+    };
+    for (const entry of entries) readEntry(entry);
+    maybeDone();
+  });
+
+  await flush();
+  uploadStore.updatePreparing(found, totalBytes);
+  uploadStore.endPreparing(prep);
+}
+
+/**
+ * Coleta a seleção em lotes cedendo a UI (usado só em lote pequeno,
+ * caminho do modal de conflito de arquivos soltos).
+ */
+export async function collectUploadFiles(
+  files: FileList,
+  onProgress?: (count: number, totalBytes: number) => void
+): Promise<UploadList> {
+  const folderUpload = !!files[0]?.webkitRelativePath;
+  const uploadFiles: UploadList = [];
+  let totalBytes = 0;
+  let sliceStart = performance.now();
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    totalBytes += file.size;
+    uploadFiles.push({
+      file,
+      name: file.name,
+      size: file.size,
+      isDir: false,
+      fullPath: folderUpload ? file.webkitRelativePath : undefined,
+    });
+    if (performance.now() - sliceStart > 12) {
+      onProgress?.(uploadFiles.length, totalBytes);
+      await yieldToUI();
+      sliceStart = performance.now();
+    }
+  }
+  onProgress?.(uploadFiles.length, totalBytes);
+  return uploadFiles;
 }

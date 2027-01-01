@@ -804,11 +804,6 @@ const drop = async (event: DragEvent) => {
     }
   }
 
-  const prep = uploadStore.beginPreparing();
-  const files: UploadList = (await upload.scanFiles(dt, (count) =>
-    uploadStore.updatePreparing(count)
-  )) as UploadList;
-  uploadStore.updatePreparing(files.length);
   let path = route.path.endsWith("/") ? route.path : route.path + "/";
 
   if (
@@ -816,104 +811,23 @@ const drop = async (event: DragEvent) => {
     el.classList.contains("item") &&
     el.dataset.dir === "true"
   ) {
-    // Get url from ListingItem instance
-    // TODO: Don't know what is happening here
     path = el.__vue__.url;
-
     try {
       (await api.fetch(path)).items;
     } catch (error: any) {
-      uploadStore.endPreparing(prep);
       $showError(error);
       return;
     }
   }
 
-  const conflict = await upload.checkConflict(files, path);
-  if (!uploadStore.endPreparing(prep)) return; // abortado na preparação
-
-  const preselect = removePrefix(path) + (files[0].fullPath || files[0].name);
-
-  if (conflict.length > 0) {
-    buttons.done("upload");
-    layoutStore.showHover({
-      prompt: "resolve-conflict",
-      props: {
-        conflict: conflict,
-        isUploadAction: true,
-      },
-      confirm: (event: Event, result: Array<ConflictingResource>) => {
-        event.preventDefault();
-        layoutStore.closeHovers();
-        for (let i = result.length - 1; i >= 0; i--) {
-          const item = result[i];
-          if (item.checked.length == 2) {
-            continue;
-          } else if (item.checked.length == 1 && item.checked[0] == "origin") {
-            files[item.index].overwrite = true;
-          } else {
-            files.splice(item.index, 1);
-          }
-        }
-        if (files.length > 0) {
-          upload.handleFiles(files, path);
-          fileStore.preselect = preselect;
-        }
-      },
-    });
-
-    return;
-  }
-
-  upload.handleFiles(files, path);
-  fileStore.preselect = preselect;
+  await upload.startUploadFromDrop(dt, path);
 };
 
 const uploadInput = async (event: Event) => {
   const files = (event.currentTarget as HTMLInputElement)?.files;
   if (files === null || files.length === 0) return;
-
-  // Feedback imediato: card "preparando" antes de enumerar/checar conflito.
-  const prep = uploadStore.beginPreparing(files.length);
-  const uploadFiles = await upload.collectUploadFiles(files, (count, bytes) =>
-    uploadStore.updatePreparing(count, bytes)
-  );
-
   const path = route.path.endsWith("/") ? route.path : route.path + "/";
-  const conflict = await upload.checkConflict(uploadFiles, path);
-  if (!uploadStore.endPreparing(prep)) return; // abortado na preparação
-
-  if (conflict.length > 0) {
-    buttons.done("upload");
-    layoutStore.showHover({
-      prompt: "resolve-conflict",
-      props: {
-        conflict: conflict,
-        isUploadAction: true,
-      },
-      confirm: (event: Event, result: Array<ConflictingResource>) => {
-        event.preventDefault();
-        layoutStore.closeHovers();
-        for (let i = result.length - 1; i >= 0; i--) {
-          const item = result[i];
-          if (item.checked.length == 2) {
-            continue;
-          } else if (item.checked.length == 1 && item.checked[0] == "origin") {
-            uploadFiles[item.index].overwrite = true;
-          } else {
-            uploadFiles.splice(item.index, 1);
-          }
-        }
-        if (uploadFiles.length > 0) {
-          upload.handleFiles(uploadFiles, path);
-        }
-      },
-    });
-
-    return;
-  }
-
-  upload.handleFiles(uploadFiles, path);
+  await upload.startUploadFromFileList(files, path);
 };
 
 const resetOpacity = () => {

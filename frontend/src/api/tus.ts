@@ -64,9 +64,12 @@ export async function upload(
               : error.originalResponse.getBody()
             : "Upload failed";
 
-        console.error(error);
-
-        reject(new Error(message));
+        const err = new Error(message) as Error & { status?: number };
+        err.status =
+          error instanceof tus.DetailedError && error.originalResponse
+            ? error.originalResponse.getStatus()
+            : 0;
+        reject(err);
       },
       onProgress: function (bytesUploaded) {
         if (typeof onupload === "function") {
