@@ -172,10 +172,8 @@ func (m *jobManager) trashListHandler() handleFunc {
 		now := m.now()
 		for _, it := range items {
 			expires := time.Unix(it.DeletedAt, 0).Add(time.Duration(retention) * 24 * time.Hour)
-			days := int(time.Until(expires).Hours() / 24)
-			if expires.After(now) && days < 1 {
-				days = 1 // ainda resta parte do último dia
-			}
+			// Arredonda para cima: recém-apagado com prazo 30 mostra 30.
+			days := int((expires.Sub(now).Hours() + 23) / 24)
 			if days < 0 {
 				days = 0
 			}
