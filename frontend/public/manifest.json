@@ -1,6 +1,6 @@
 {
-  "name": "File Browser",
-  "short_name": "File Browser",
+  "name": "MinhaNuvem",
+  "short_name": "MinhaNuvem",
   "icons": [
     {
       "src": "./img/icons/android-chrome-192x192.png",
@@ -15,6 +15,6 @@
   ],
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#455a64"
+  "background_color": "#111111",
+  "theme_color": "#ff7a1a"
 }
