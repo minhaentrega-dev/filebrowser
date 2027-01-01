@@ -243,3 +243,18 @@ func TestAutoLockSettingsValidation(t *testing.T) {
 		t.Fatal("auto-lock 0 (nunca) devia persistir")
 	}
 }
+
+func TestCryptPasswordFromRaw(t *testing.T) {
+	obs, err := obscurePassword("minha-senha-do-cofre")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := "[storagebox]\ntype = sftp\npass = xyz\n\n[vault]\ntype = crypt\npassword = " + obs + "\n"
+	pw, ok := cryptPasswordFromRaw(raw)
+	if !ok || pw != "minha-senha-do-cofre" {
+		t.Fatalf("pw=%q ok=%v", pw, ok)
+	}
+	if _, ok := cryptPasswordFromRaw("[storagebox]\ntype = local\n"); ok {
+		t.Fatal("sem [vault] deveria retornar ok=false")
+	}
+}

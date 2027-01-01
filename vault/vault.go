@@ -17,6 +17,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -398,6 +399,48 @@ func obscurePassword(password string) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(append(iv, out...)), nil
 }
 
+// revealObscured desfaz o obscurePassword (mesma chave pública do rclone).
+func revealObscured(obscured string) (string, error) {
+	key := []byte{0x9c, 0x93, 0x5b, 0x48, 0x73, 0x0a, 0x55, 0x4d, 0x6b, 0xfd, 0x7c, 0x63, 0xc8, 0x86, 0xa9, 0x2b,
+		0xd3, 0x90, 0x19, 0x8e, 0xb8, 0x12, 0x8a, 0xfb, 0xf4, 0xde, 0x16, 0x2b, 0x8b, 0x95, 0xf6, 0x38}
+	raw, err := base64.RawURLEncoding.DecodeString(obscured)
+	if err != nil {
+		return "", err
+	}
+	if len(raw) < aes.BlockSize {
+		return "", errors.New("obscured curto")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	out := make([]byte, len(raw)-aes.BlockSize)
+	cipher.NewCTR(block, raw[:aes.BlockSize]).XORKeyStream(out, raw[aes.BlockSize:])
+	return string(out), nil
+}
+
+// cryptPasswordFromRaw extrai a senha (desofuscada) da seção [vault] de
+// uma config herdada, se existir.
+func cryptPasswordFromRaw(raw string) (string, bool) {
+	inVault := false
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			inVault = line == "[vault]"
+			continue
+		}
+		if inVault && strings.HasPrefix(line, "password =") {
+			obs := strings.TrimSpace(strings.TrimPrefix(line, "password ="))
+			pw, err := revealObscured(obs)
+			if err == nil {
+				return pw, true
+			}
+			return "", false
+		}
+	}
+	return "", false
+}
+
 // --- config do rclone ---
 
 func remoteName(p *Provider) string {
@@ -719,6 +762,12 @@ func (m *Manager) Unlock(password string) error {
 		raw, err := os.ReadFile(m.cfg.Bootstrap)
 		if err != nil {
 			return err
+		}
+		// Se a config herdada já tem [vault], a senha digitada tem que ser
+		// a do crypt — listar um cofre vazio aceitaria qualquer senha.
+		if cryptPw, ok := cryptPasswordFromRaw(string(raw)); ok &&
+			subtle.ConstantTimeCompare([]byte(cryptPw), []byte(password)) != 1 {
+			return ErrWrongPassword
 		}
 		primary.Fields = map[string]string{"rawConfig": string(raw)}
 		m.password = password
