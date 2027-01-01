@@ -126,3 +126,49 @@
 .upload-files .resume-box p { margin: 0 0 10px; }
 .upload-files .resume-actions { display: flex; gap: 8px; align-items: center; }
 .upload-files .resume-actions .button { cursor: pointer; }
+
+/* MinhaNuvem: painéis (upload + tarefas) empilhados no canto inferior
+   direito, sem sobrepor um ao outro. */
+.panels {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.panels > div {
+  pointer-events: auto;
+  width: 100%;
+}
+.panels .upload-files .card.floating {
+  position: static;
+  width: 100%;
+  max-width: none;
+}
+@media (max-width: 600px) {
+  .panels {
+    right: 8px;
+    left: 8px;
+    bottom: 8px;
+    width: auto;
+  }
+}
+.bg-jobs .job-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bg-jobs .job-dismiss {
+  margin-left: auto;
+  flex: none;
+}
+.bg-jobs .job-errors {
+  font-size: 0.82em;
+  color: #ff5252;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}

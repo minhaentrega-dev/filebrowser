@@ -103,7 +103,7 @@ export default {
         url.removeLastDir(oldLink) + "/" + encodeURIComponent(this.name);
 
       try {
-        await api.move([{ from: oldLink, to: newLink }]);
+        await api.renameSync(oldLink, newLink);
         if (!this.isListing) {
           this.$router.push({ path: newLink });
           return;

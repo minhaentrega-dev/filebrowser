@@ -73,12 +73,10 @@ export default {
           return;
         }
 
-        const promises = [];
-        for (const index of this.selected) {
-          promises.push(api.remove(this.req.items[index].url));
-        }
-
-        await Promise.all(promises);
+        const urls = this.selected.map(
+          (index) => this.req.items[index].url
+        );
+        await api.removeMany(urls);
         buttons.success("delete");
 
         const nearbyItem =

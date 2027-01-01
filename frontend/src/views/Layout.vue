@@ -17,7 +17,10 @@
       />
     </main>
     <prompts></prompts>
-    <upload-files></upload-files>
+    <div class="panels">
+      <background-jobs></background-jobs>
+      <upload-files></upload-files>
+    </div>
   </div>
 </template>
 
@@ -30,6 +33,8 @@ import Sidebar from "@/components/Sidebar.vue";
 import Prompts from "@/components/prompts/Prompts.vue";
 import Shell from "@/components/Shell.vue";
 import UploadFiles from "@/components/prompts/UploadFiles.vue";
+import BackgroundJobs from "@/components/BackgroundJobs.vue";
+import { useJobsStore } from "@/stores/jobs";
 import { enableExec } from "@/utils/constants";
 import { computed, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -39,6 +44,7 @@ const authStore = useAuthStore();
 const fileStore = useFileStore();
 const uploadStore = useUploadStore();
 const route = useRoute();
+useJobsStore().start(); // mostra/retoma tarefas em segundo plano
 
 const sentPercent = computed(() =>
   ((uploadStore.sentBytes / uploadStore.totalBytes) * 100).toFixed(2)

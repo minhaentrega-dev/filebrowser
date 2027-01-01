@@ -306,5 +306,16 @@
     "minutes": "Minutos",
     "seconds": "Segundos",
     "unit": "Unidades de Tempo"
+  },
+  "jobs": {
+    "title": "Tarefas em segundo plano",
+    "delete": "Apagando",
+    "copy": "Copiando",
+    "move": "Movendo",
+    "rename": "Renomeando",
+    "done": "Concluído",
+    "error": "Terminou com erros",
+    "items": "{done} de {total}",
+    "failed": "{count} com erro"
   }
 }

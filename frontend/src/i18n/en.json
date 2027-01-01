@@ -309,5 +309,16 @@
     "minutes": "Minutes",
     "seconds": "Seconds",
     "unit": "Time Unit"
+  },
+  "jobs": {
+    "title": "Background tasks",
+    "delete": "Deleting",
+    "copy": "Copying",
+    "move": "Moving",
+    "rename": "Renaming",
+    "done": "Done",
+    "error": "Finished with errors",
+    "items": "{done} of {total}",
+    "failed": "{count} failed"
   }
 }
