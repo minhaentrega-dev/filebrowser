@@ -1,12 +1,15 @@
 package fbhttp
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -43,6 +46,39 @@ type authToken struct {
 	User userInfo `json:"user"`
 	jwt.RegisteredClaims
 }
+
+var revokedTokens sync.Map // jti -> expiry unix
+
+func revokeToken(jti string, exp time.Time) {
+	if jti == "" {
+		return
+	}
+	revokedTokens.Store(jti, exp.Unix())
+	now := time.Now().Unix()
+	revokedTokens.Range(func(k, v interface{}) bool {
+		if v.(int64) < now {
+			revokedTokens.Delete(k)
+		}
+		return true
+	})
+}
+
+func tokenRevoked(jti string) bool {
+	if jti == "" {
+		return false
+	}
+	_, ok := revokedTokens.Load(jti)
+	return ok
+}
+
+var logoutHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+	if d.raw != nil {
+		if tk, ok := d.raw.(*authToken); ok && tk.ExpiresAt != nil {
+			revokeToken(tk.ID, tk.ExpiresAt.Time)
+		}
+	}
+	return http.StatusNoContent, nil
+})
 
 type extractor []string
 
@@ -125,6 +161,10 @@ func withUser(fn handleFunc) handleFunc {
 		if (err != nil || !token.Valid) && !renewableErr(err, r, d, &tk) {
 			return http.StatusUnauthorized, nil
 		}
+		if tokenRevoked(tk.ID) {
+			return http.StatusUnauthorized, nil
+		}
+		d.raw = &tk
 
 		expiresSoon := tk.ExpiresAt != nil && time.Until(tk.ExpiresAt.Time) < time.Hour
 		updated := tk.IssuedAt != nil && tk.IssuedAt.Unix() < d.store.Users.LastUpdate(tk.User.ID)
@@ -249,6 +289,14 @@ func renewHandler(tokenExpireTime time.Duration) handleFunc {
 	})
 }
 
+func newTokenID() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(b)
+}
+
 func printToken(w http.ResponseWriter, _ *http.Request, d *data, user *users.User, tokenExpirationTime time.Duration) (int, error) {
 	claims := &authToken{
 		User: userInfo{
@@ -269,6 +317,7 @@ func printToken(w http.ResponseWriter, _ *http.Request, d *data, user *users.Use
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(tokenExpirationTime)),
 			Issuer:    "File Browser",
+			ID:        newTokenID(),
 		},
 	}
 

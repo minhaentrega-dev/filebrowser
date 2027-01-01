@@ -116,6 +116,14 @@ export async function signup(username: string, password: string) {
 }
 
 export function logout(reason?: string) {
+  const jwt = localStorage.getItem("jwt");
+  if (jwt) {
+    fetch(`${baseURL}/api/logout`, {
+      method: "POST",
+      headers: { "X-Auth": jwt },
+      keepalive: true,
+    }).catch(() => {});
+  }
   document.cookie = "auth=; Max-Age=0; Path=/; SameSite=Strict;";
 
   const authStore = useAuthStore();
