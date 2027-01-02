@@ -89,7 +89,7 @@ export function destCryptBlocker(
   dest: string,
   providers: VaultProviderSummary[]
 ): VaultProviderSummary | null {
-  const normalized = "/" + dest.trim().replace(/^\/+|\/+$/g, "");
+  const normalized = "/" + String(dest ?? "").trim().replace(/^\/+|\/+$/g, "");
   let owner: VaultProviderSummary | null = null;
   for (const provider of providers) {
     if (provider.primary) {

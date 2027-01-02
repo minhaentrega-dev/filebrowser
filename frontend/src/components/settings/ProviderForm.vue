@@ -185,6 +185,7 @@ import {
 } from "@/api/vault";
 import { useVaultStore } from "@/stores/vault";
 import { baseURL } from "@/utils/constants";
+import { buildProviderFields, textValue } from "@/utils/provider-fields";
 
 // sourceMode: conectar origem inline na tela Importar. Crypt forçado
 // desligado, checkbox "salvar pra reusar" desmarcado = conexão temporária
@@ -260,8 +261,8 @@ const suggestedName = computed(() =>
   t("import.sourceNameSuggestion", { type: SOURCE_NAMES[type.value] })
 );
 const effectiveName = (): string =>
-  name.value.trim() ||
-  (props.sourceMode ? suggestedName.value : name.value.trim());
+  textValue(name.value) ||
+  (props.sourceMode ? suggestedName.value : textValue(name.value));
 
 watch(type, () => {
   if (props.sourceMode) crypt.value = false;
@@ -484,7 +485,7 @@ const validate = (requireName = true): boolean => {
     return false;
   }
   for (const key of requiredKeys()) {
-    if ((values[key] ?? "").trim() === "") {
+    if (textValue(values[key]) === "") {
       const def = fieldsForType.value.find((f) => f.key === key);
       error.value = t("vault.fieldRequired", {
         field: def ? t(def.labelKey) : key,
@@ -494,8 +495,8 @@ const validate = (requireName = true): boolean => {
   }
   // clientId e clientSecret andam juntos: um sem o outro não conecta.
   if (isOAuthType.value) {
-    const hasId = (values.clientId ?? "").trim() !== "";
-    const hasSecret = (values.clientSecret ?? "").trim() !== "";
+    const hasId = textValue(values.clientId) !== "";
+    const hasSecret = textValue(values.clientSecret) !== "";
     if (hasId !== hasSecret) {
       error.value = t("vault.fieldRequired", {
         field: t(hasId ? "vault.fields.clientSecret" : "vault.fields.clientId"),
@@ -517,7 +518,7 @@ const connectOAuth = async () => {
     return;
   }
   for (const key of ["clientId", "clientSecret"]) {
-    if ((values[key] ?? "").trim() === "") {
+    if (textValue(values[key]) === "") {
       error.value = t("vault.fieldRequired", {
         field: t(`vault.fields.${key}`),
       });
@@ -532,8 +533,8 @@ const connectOAuth = async () => {
     const { url } = await startOAuth(
       type.value as OAuthProviderType,
       effectiveName(),
-      values.clientId.trim(),
-      values.clientSecret.trim(),
+      textValue(values.clientId),
+      textValue(values.clientSecret),
       temporary.value
     );
     if (props.sourceMode) {
@@ -560,15 +561,10 @@ const connectOAuth = async () => {
   }
 };
 
-const buildFields = (): ProviderFields => {
-  const fields: ProviderFields = {};
-  for (const def of fieldsForType.value) {
-    const raw = (values[def.key] ?? "").trim();
-    if (raw === "") continue; // vazio: opcional ou "manter segredo atual"
-    fields[def.key] = def.key === "port" ? Number(raw) : raw;
-  }
-  return fields;
-};
+// Normaliza via util: porta (type="number") chega como number no
+// v-model e .trim() direto quebrava salvar/testar SFTP.
+const buildFields = (): ProviderFields =>
+  buildProviderFields(fieldsForType.value, values);
 
 const test = async () => {
   if (!validate(false)) return;
@@ -576,7 +572,7 @@ const test = async () => {
   testing.value = true;
   try {
     const secret = SECRET_FIELD[type.value];
-    const secretEmpty = !secret || (values[secret] ?? "").trim() === "";
+    const secretEmpty = !secret || textValue(values[secret]) === "";
     // Editando sem redigitar o segredo: testa a configuração salva ({id}).
     const result =
       isEdit.value && props.provider && secretEmpty
