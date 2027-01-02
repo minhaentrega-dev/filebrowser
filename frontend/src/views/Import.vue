@@ -699,14 +699,16 @@ async function confirmImport() {
   error.value = "";
   try {
     const move = moveMode.value;
-    await createImport({
-      providerId: providerId.value,
-      paths: [...selected.value],
-      dest: normalizedDest.value,
-      move,
-      overwrite: overwrite.value,
-      bwlimit: textValue(bwlimit.value),
-    });
+    await vaultStore.withKey(() =>
+      createImport({
+        providerId: providerId.value,
+        paths: [...selected.value],
+        dest: normalizedDest.value,
+        move,
+        overwrite: overwrite.value,
+        bwlimit: textValue(bwlimit.value),
+      })
+    );
     created.value = true;
     createdMove.value = move;
     selected.value = new Set();

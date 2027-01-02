@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import {
   createVaultProvider,
+  isStatusError,
   deleteVaultProvider,
   getVaultStatus,
   listVaultProviders,
@@ -32,6 +33,23 @@ export const useVaultStore = defineStore("vault", () => {
   // Ação em andamento ("unlock" | "lock" | "remount" | "settings" | ...),
   // pra desabilitar botões e mostrar progresso sem travar a tela.
   const busy = ref<string | null>(null);
+  // Modal "digite a senha do cofre": aberto quando uma ação recebe 428
+  // (montagem adotada após restart, chave fora da memória).
+  const passwordPromptOpen = ref(false);
+  let passwordPromptResolve: ((password: string | null) => void) | null = null;
+
+  const askVaultPassword = (): Promise<string | null> =>
+    new Promise((resolve) => {
+      passwordPromptResolve = resolve;
+      passwordPromptOpen.value = true;
+    });
+
+  const answerVaultPassword = (password: string | null) => {
+    passwordPromptOpen.value = false;
+    passwordPromptResolve?.(password);
+    passwordPromptResolve = null;
+  };
+
   const now = ref(Math.floor(Date.now() / 1000));
 
   let timer: number | null = null;
@@ -135,6 +153,21 @@ export const useVaultStore = defineStore("vault", () => {
       return next;
     });
 
+// Executa a ação; se o servidor pedir a senha (428), abre o modal,
+  // desbloqueia (rate-limit do unlock vale) e repete a ação uma vez.
+  // Senha errada propaga o 403 amigável do unlock.
+  const withKey = async <T>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!isStatusError(err, 428)) throw err;
+      const password = await askVaultPassword();
+      if (!password) throw err;
+      await unlock(password);
+      return fn();
+    }
+  };
+
   const lock = () =>
     run("lock", async () => {
       const next = await lockVault();
@@ -179,7 +212,7 @@ export const useVaultStore = defineStore("vault", () => {
 
   const addProvider = (payload: CreateProviderPayload) =>
     run("provider-create", async () => {
-      const created = await createVaultProvider(payload);
+      const created = await withKey(() => createVaultProvider(payload));
       upsertProvider(created);
       void refresh(); // montagem/pasta nova pode ter subido
       return created;
@@ -187,7 +220,7 @@ export const useVaultStore = defineStore("vault", () => {
 
   const editProvider = (id: string, payload: UpdateProviderPayload) =>
     run("provider-update", async () => {
-      const updated = await updateVaultProvider(id, payload);
+      const updated = await withKey(() => updateVaultProvider(id, payload));
       if (updated) {
         upsertProvider(updated);
       } else {
@@ -207,7 +240,7 @@ export const useVaultStore = defineStore("vault", () => {
   const testProvider = (
     payload: TestProviderPayload
   ): Promise<TestProviderResult> =>
-    run("provider-test", () => testVaultProvider(payload));
+    run("provider-test", () => withKey(() => testVaultProvider(payload)));
 
   return {
     status,
@@ -231,5 +264,8 @@ export const useVaultStore = defineStore("vault", () => {
     editProvider,
     removeProvider,
     testProvider,
+    withKey,
+    passwordPromptOpen,
+    answerVaultPassword,
   };
 });

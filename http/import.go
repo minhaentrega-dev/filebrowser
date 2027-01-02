@@ -130,6 +130,9 @@ func (m *jobManager) importCreateHandler() handleFunc {
 		if err := m.vaultMgr.ValidateImportDest(dest); err != nil {
 			return http.StatusBadRequest, err
 		}
+		if m.vaultMgr.NeedsKey() {
+			return http.StatusPreconditionRequired, vault.ErrKeyRequired
+		}
 		var sourceName string
 		for _, p := range m.vaultMgr.Providers() {
 			if p.ID == req.ProviderID {
@@ -396,7 +399,7 @@ func oauthStartHandler(mgr *vault.Manager) handleFunc {
 		redirectURI := scheme + "://" + r.Host + d.server.BaseURL + "/api/vault/oauth/callback"
 		authURL, err := mgr.OAuthStart(req.Type, req.Name, req.ClientID, req.ClientSecret, redirectURI, req.Temporary)
 		if err != nil {
-			return http.StatusBadRequest, err
+			return vaultErrStatus(err), err
 		}
 		return renderJSON(w, r, map[string]string{"url": authURL, "redirectUri": redirectURI})
 	})

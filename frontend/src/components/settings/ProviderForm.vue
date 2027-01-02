@@ -530,12 +530,14 @@ const connectOAuth = async () => {
   const popup = window.open("", "_blank");
   oauthBusy.value = true;
   try {
-    const { url } = await startOAuth(
-      type.value as OAuthProviderType,
-      effectiveName(),
-      textValue(values.clientId),
-      textValue(values.clientSecret),
-      temporary.value
+    const { url } = await vaultStore.withKey(() =>
+      startOAuth(
+        type.value as OAuthProviderType,
+        effectiveName(),
+        textValue(values.clientId),
+        textValue(values.clientSecret),
+        temporary.value
+      )
     );
     if (props.sourceMode) {
       // O callback volta pra /import?connected=1: guarda o nome pra tela

@@ -77,7 +77,7 @@ func TestVaultProviderSFTPNumericPort(t *testing.T) {
 			`"fields":{"host":"u123.your-storagebox.de","port":` + port +
 			`,"user":"u123","password":"segredo-teste"}}`
 		rec := trashReq(t, st, vaultProviderCreateHandler(mgr), adminPerm, http.MethodPost, "/api/vault/providers", body)
-		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "desbloqueie o cofre") {
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "cofre trancado") {
 			t.Fatalf("create porta %s: %d %s", port, rec.Code, rec.Body)
 		}
 		if strings.Contains(rec.Body.String(), "segredo-teste") {
@@ -85,7 +85,7 @@ func TestVaultProviderSFTPNumericPort(t *testing.T) {
 		}
 		rec = trashReq(t, st, vaultProviderTestHandler(mgr), adminPerm, http.MethodPost, "/api/vault/providers/test", body)
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok":false`) ||
-			!strings.Contains(rec.Body.String(), "desbloqueie o cofre") {
+			!strings.Contains(rec.Body.String(), "cofre trancado") {
 			t.Fatalf("test porta %s: %d %s", port, rec.Code, rec.Body)
 		}
 	}
