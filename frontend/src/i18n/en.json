@@ -339,7 +339,11 @@
     "filesProgress": "{done} of {total} files",
     "skipped": "{count} skipped",
     "speed": "{speed}/s",
-    "eta": "~{eta} left"
+    "eta": "~{eta} left",
+    "importMove": "Moving (import)",
+    "deleted": "{count} deleted from source",
+    "deletedItems": "Deleted from source",
+    "deletedMore": "+{count} more"
   },
   "trash": {
     "title": "Trash",
@@ -439,7 +443,7 @@
     "oauthOpenLink": "Open the authorization again",
     "oauthFailed": "Could not start OAuth: {error}",
     "icloudWarningTitle": "Experimental:",
-    "icloudWarningBody": "iCloud has no official API for this. Two-factor authentication (2FA) may block sign-in, the session expires from time to time (you will need to reconnect) and iCloud Photos may not show up as files. Use at your own risk; nothing is deleted at the source.",
+    "icloudWarningBody": "iCloud has no official API for this. Two-factor authentication (2FA) may block sign-in, the session expires from time to time (you will need to reconnect) and iCloud Photos may not show up as files. Use at your own risk.",
     "types": {
       "s3": "S3 (AWS, Backblaze, Cloudflare, MinIO…)",
       "sftp": "SFTP",
@@ -492,7 +496,7 @@
   "import": {
     "title": "Import",
     "description": "Bring files from another storage (Google Drive, OneDrive, Dropbox, iCloud, S3…) into MinhaNuvem. The copy runs in the background: you can close the tab.",
-    "encryptedHint": "Everything imported is encrypted (contents and names), just like the rest of the vault. The source is only read — nothing is deleted or changed there.",
+    "encryptedHint": "Everything imported is encrypted (contents and names), just like the rest of the vault. Copying changes nothing at the source; only Move mode deletes there, after copying and verifying.",
     "connected": "Account connected! The provider now shows in the source list.",
     "lockedHint": "unlock the vault to import. You can browse the source, but the import only starts with the vault open.",
     "lockedConfirmHint": "Unlock the vault (above) to confirm the import.",
@@ -500,7 +504,7 @@
     "stepBrowse": "2. Pick the files",
     "stepDest": "3. Destination and options",
     "noProviders": "No external account connected yet. Connect another Storage Box, Google Drive, OneDrive, Dropbox, iCloud, S3 or WebDAV to import from it. (The vault Storage Box is the destination and is not listed as a source.)",
-    "connectNew": "Connect new storage",
+    "connectNew": "Connect new source",
     "reloadProviders": "Reload providers",
     "providersFailed": "Could not load providers: {error}",
     "notEncrypted": "no encryption (source)",
@@ -531,6 +535,30 @@
     "followJob": "Follow in the task panel",
     "openDest": "Open destination folder",
     "direction": "From: external account → To: MinhaNuvem (encrypted vault)",
-    "destLabel": "Destination: MinhaNuvem (encrypted vault), folder"
+    "destLabel": "Destination: MinhaNuvem (encrypted vault), folder",
+    "connectInline": "Connect new source",
+    "connectInlineHint": "Connect the external account right here, just for this import. The credential stays encrypted while it lasts and is discarded when it ends — unless you check “save to reuse”.",
+    "connect": "Connect source",
+    "temporary": "temporary",
+    "temporaryHint": "Temporary connection: discarded at the end of the import, unless you check “save to reuse later”.",
+    "saveForReuse": "Save to reuse later",
+    "disconnect": "Disconnect",
+    "disconnectConfirm": "Disconnect the temporary source “{name}”? This only removes the connection here — nothing is deleted in the external account.",
+    "disconnected": "Temporary source disconnected. Nothing was deleted in the external account.",
+    "disconnectFailed": "Could not disconnect: {error}",
+    "sourceNameSuggestion": "{type} (import)",
+    "modeLabel": "Copy or move?",
+    "copy": "Copy",
+    "copyHint": "Keeps the files at the source (default).",
+    "move": "Move",
+    "moveHint": "Deletes from the source after copying and verifying each file. If anything fails, nothing is deleted.",
+    "moveWarningTitle": "Move deletes from the source.",
+    "moveWarning": "After copying and verifying, the selected files will be deleted from the external account. A file that fails copying/verification is not deleted. The task report lists what was deleted.",
+    "moveEstimateRequired": "Select the files and wait for the estimate to confirm what will be deleted.",
+    "moveConfirm": "I confirm: {files} file(s) ({size}) will be DELETED from the source after the verified copy.",
+    "moveConfirmUnknown": "I confirm: {files} file(s) (total size unknown on this provider) will be DELETED from the source after the verified copy.",
+    "confirmMove": "Move selected",
+    "createdMove": "Import (move) started in the background. The source is only deleted after a verified copy.",
+    "deleted": "deleted from source"
   }
 }

@@ -89,6 +89,10 @@ case "$cmd" in
       if [ $ignore = 1 ]; then cp -rn "$sp"/. "$dp"/ 2>/dev/null || true; else cp -r "$sp"/. "$dp"/; fi
     fi
     exit 0 ;;
+  deletefile|purge)
+    p=$(resolve "$1")
+    rm -rf "$p"
+    exit 0 ;;
   mount)
     remote="$1"; mp="$2"
     mkdir -p "$mp"

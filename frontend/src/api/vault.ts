@@ -42,6 +42,9 @@ export interface VaultProviderSummary {
   primary: boolean;
   enabled: boolean;
   crypt: boolean;
+  // Origem conectada só pra uma importação: credencial cifrada enquanto
+  // dura e descartada ao terminar (a menos que o usuário salve pra reusar).
+  temporary?: boolean;
   mounted: boolean;
   path: string;
 }
@@ -71,6 +74,8 @@ export interface CreateProviderPayload {
   name: string;
   type: ProviderType;
   crypt: boolean;
+  // true = conexão temporária de importação (descartada ao fim dela).
+  temporary?: boolean;
   fields: ProviderFields;
 }
 
@@ -241,12 +246,14 @@ export async function startOAuth(
   type: OAuthProviderType,
   name: string,
   clientId: string,
-  clientSecret: string
+  clientSecret: string,
+  temporary = false
 ): Promise<{ url: string }> {
   return postJSON<{ url: string }>("/api/vault/oauth/start", {
     type,
     name,
     clientId,
     clientSecret,
+    temporary,
   });
 }

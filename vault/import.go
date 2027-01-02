@@ -52,6 +52,9 @@ type ImportSpec struct {
 	Dest       string   // pasta destino no drive ("/Importados", "/slug/...")
 	Overwrite  bool     // false = pular existentes
 	BwLimit    string   // ex. "5M"; vazio = sem limite
+	// Move apaga cada item da origem DEPOIS de copiar e verificar
+	// (contagem+bytes) no destino cifrado. Falha = não apaga.
+	Move bool
 }
 
 type ImportProgress struct {
@@ -60,6 +63,7 @@ type ImportProgress struct {
 	FilesTotal   int64
 	FilesDone    int64
 	FilesSkipped int64
+	FilesDeleted int64
 	SpeedBps     int64
 	EtaSeconds   int64
 }
@@ -276,7 +280,7 @@ var bwLimitRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?[kKmMgG]?$`)
 // no meio, retorna ErrLocked (job pausa e retoma no desbloqueio, pulando
 // o que já copiou — copy é idempotente).
 func (m *Manager) RunImport(ctx context.Context, jobID string, spec ImportSpec,
-	onProgress func(ImportProgress), onItem func(idx int, err error)) error {
+	onProgress func(ImportProgress), onItem func(idx int, err error, deleted bool)) error {
 	if spec.BwLimit != "" && !bwLimitRe.MatchString(spec.BwLimit) {
 		return fmt.Errorf("limite de banda inválido: %s", spec.BwLimit)
 	}
@@ -330,8 +334,26 @@ func (m *Manager) RunImport(ctx context.Context, jobID string, spec ImportSpec,
 	var firstErr error
 	for idx, item := range spec.Paths {
 		clean, err := cleanSourcePath(item)
+		deleted := false
 		if err == nil {
 			err = m.importItem(ctx, srcRemote, clean, destRemote, spec, &prog, onProgress)
+		}
+		// Mover: só apaga da origem depois de copiar E verificar
+		// (contagem+bytes iguais) no destino cifrado.
+		if err == nil && spec.Move {
+			if clean == "" {
+				err = errors.New("mover a raiz inteira não é permitido; selecione os itens")
+			} else if nFiles, verr := m.verifyImported(ctx, srcRemote, clean, destRemote); verr != nil {
+				err = fmt.Errorf("copiado, mas verificação falhou — origem mantida: %w", verr)
+			} else if derr := m.deleteFromSource(ctx, srcRemote, clean); derr != nil {
+				err = fmt.Errorf("copiado e verificado, mas apagar da origem falhou: %w", derr)
+			} else {
+				deleted = true
+				prog.FilesDeleted += nFiles
+				if onProgress != nil {
+					onProgress(prog)
+				}
+			}
 		}
 		if err != nil && (errors.Is(err, ErrLocked) || ctx.Err() != nil) {
 			// Trancou/cancelou: itens restantes ficam pendentes.
@@ -341,13 +363,75 @@ func (m *Manager) RunImport(ctx context.Context, jobID string, spec ImportSpec,
 			return ctx.Err()
 		}
 		if onItem != nil {
-			onItem(idx, err)
+			onItem(idx, err, deleted)
 		}
 		if err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
 	return firstErr
+}
+
+// remoteSize devolve (arquivos, bytes) de um caminho remoto.
+func (m *Manager) remoteSize(ctx context.Context, remote string) (int64, int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
+	defer cancel()
+	out, err := m.rcloneCmd(ctx, "size", "--json", remote).Output()
+	if err != nil {
+		return 0, 0, fmt.Errorf("%s", exitStderr(err))
+	}
+	var sz struct {
+		Count int64 `json:"count"`
+		Bytes int64 `json:"bytes"`
+	}
+	if err := json.Unmarshal(out, &sz); err != nil {
+		return 0, 0, err
+	}
+	return sz.Count, sz.Bytes, nil
+}
+
+// destForItem espelha a regra do importItem: pasta/arquivo entra com o
+// próprio nome dentro do destino.
+func destForItem(destRemote, clean string) string {
+	return strings.TrimSuffix(destRemote, "/") + "/" + path.Base(clean)
+}
+
+func (m *Manager) verifyImported(ctx context.Context, srcRemote, clean, destRemote string) (int64, error) {
+	srcFiles, srcBytes, err := m.remoteSize(ctx, joinRemote(srcRemote, clean))
+	if err != nil {
+		return 0, err
+	}
+	dstFiles, dstBytes, err := m.remoteSize(ctx, destForItem(destRemote, clean))
+	if err != nil {
+		return 0, err
+	}
+	if srcFiles != dstFiles || srcBytes != dstBytes {
+		return 0, fmt.Errorf("destino tem %d arquivos/%d bytes, origem %d/%d", dstFiles, dstBytes, srcFiles, srcBytes)
+	}
+	return srcFiles, nil
+}
+
+func (m *Manager) deleteFromSource(ctx context.Context, srcRemote, clean string) error {
+	src := joinRemote(srcRemote, clean)
+	// Arquivo ou pasta?
+	statCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	out, err := m.rcloneCmd(statCtx, "lsjson", "--stat", src).Output()
+	cancel()
+	if err != nil {
+		return fmt.Errorf("%s", exitStderr(err))
+	}
+	var st lsjsonEntry
+	_ = json.Unmarshal(out, &st)
+	verb := "deletefile"
+	if st.IsDir {
+		verb = "purge"
+	}
+	delCtx, cancel2 := context.WithTimeout(ctx, 300*time.Second)
+	defer cancel2()
+	if out, err := m.rcloneCmd(delCtx, verb, src).CombinedOutput(); err != nil {
+		return fmt.Errorf("%s", sanitize(string(out)))
+	}
+	return nil
 }
 
 func (m *Manager) isLocked() bool {
@@ -385,8 +469,11 @@ func (m *Manager) importItem(ctx context.Context, srcRemote, clean, destRemote s
 		dst = strings.TrimSuffix(dst, "/") + "/" + path.Base(clean)
 		args = append(args, "copyto", src, dst)
 	}
+	// 5 arquivos em paralelo (pedido do Fabricio) com buffer enxuto
+	// por transfer pra caber na VPS de 1GB.
 	args = append(args,
-		"--transfers", "2", "--checkers", "4",
+		"--transfers", "5", "--checkers", "8",
+		"--buffer-size", "4M", "--multi-thread-streams", "2",
 		"--stats", "1s", "--progress",
 		"--retries", "3", "--low-level-retries", "10",
 	)
@@ -568,6 +655,7 @@ type oauthPending struct {
 	ClientID     string
 	ClientSecret string
 	RedirectURI  string
+	Temporary    bool
 	Expires      time.Time
 }
 
@@ -600,7 +688,7 @@ var oauthServices = map[string]oauthService{
 // OAuthStart registra um fluxo pendente e devolve a URL de autorização.
 // client_id/secret são do admin (criados por ele no provedor); ficam só
 // em memória até o callback, depois cifrados com a senha do cofre.
-func (m *Manager) OAuthStart(typ, name, clientID, clientSecret, redirectURI string) (string, error) {
+func (m *Manager) OAuthStart(typ, name, clientID, clientSecret, redirectURI string, temporary bool) (string, error) {
 	svc, ok := oauthServices[typ]
 	if !ok {
 		return "", fmt.Errorf("OAuth não suportado pra %s", typ)
@@ -626,7 +714,7 @@ func (m *Manager) OAuthStart(typ, name, clientID, clientSecret, redirectURI stri
 	}
 	m.oauthPending[state] = &oauthPending{
 		Type: typ, Name: strings.TrimSpace(name), ClientID: clientID,
-		ClientSecret: clientSecret, RedirectURI: redirectURI,
+		ClientSecret: clientSecret, RedirectURI: redirectURI, Temporary: temporary,
 		Expires: time.Now().Add(10 * time.Minute),
 	}
 	q := url.Values{
@@ -708,7 +796,7 @@ func (m *Manager) OAuthCallback(state, code string) (*Provider, error) {
 		fields["driveId"] = driveID
 		fields["driveType"] = driveType
 	}
-	return m.AddProvider(pending.Name, pending.Type, false, fields)
+	return m.AddProviderTemporary(pending.Name, pending.Type, false, fields, pending.Temporary)
 }
 
 func fetchOneDriveID(ctx context.Context, accessToken string) (string, string, error) {

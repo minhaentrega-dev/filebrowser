@@ -50,46 +50,84 @@
             {{ t("import.noProviders") }}
           </p>
           <div v-else class="import-providers">
-            <button
+            <div
               v-for="provider in sources"
               :key="provider.id"
-              type="button"
               class="import-provider"
               :class="{
                 'import-provider--selected': provider.id === providerId,
+                'import-provider--disabled': !provider.enabled,
               }"
-              :disabled="!provider.enabled"
-              @click="selectProvider(provider)"
             >
-              <i class="material-icons">{{ providerIcon(provider.type) }}</i>
-              <span class="import-provider__main">
-                <strong>{{ provider.name }}</strong>
-                <span class="import-provider__sub">
-                  {{ providerTypeLabel(provider.type) }} ·
-                  {{
-                    provider.crypt
-                      ? t("vault.encrypted")
-                      : t("import.notEncrypted")
-                  }}
-                  <template v-if="!provider.enabled">
-                    · {{ t("vault.enabledLabel") }}: {{ t("vault.no") }}
-                  </template>
-                </span>
-              </span>
-              <i
-                v-if="provider.id === providerId"
-                class="material-icons import-provider__check"
+              <button
+                type="button"
+                class="import-provider__select"
+                :disabled="!provider.enabled"
+                @click="selectProvider(provider)"
               >
-                check_circle
-              </i>
-            </button>
+                <i class="material-icons">{{ providerIcon(provider.type) }}</i>
+                <span class="import-provider__main">
+                  <strong>{{ provider.name }}</strong>
+                  <span v-if="provider.temporary" class="import-badge">
+                    {{ t("import.temporary") }}
+                  </span>
+                  <span class="import-provider__sub">
+                    {{ providerTypeLabel(provider.type) }} ·
+                    {{
+                      provider.crypt
+                        ? t("vault.encrypted")
+                        : t("import.notEncrypted")
+                    }}
+                    <template v-if="!provider.enabled">
+                      · {{ t("vault.enabledLabel") }}: {{ t("vault.no") }}
+                    </template>
+                  </span>
+                </span>
+                <i
+                  v-if="provider.id === providerId"
+                  class="material-icons import-provider__check"
+                >
+                  check_circle
+                </i>
+              </button>
+              <button
+                v-if="provider.temporary"
+                type="button"
+                class="button button--flat import-disconnect"
+                :disabled="disconnectingId === provider.id"
+                :aria-label="t('import.disconnect')"
+                :title="t('import.disconnect')"
+                @click="disconnect(provider)"
+              >
+                <i class="material-icons">link_off</i>
+                {{ t("import.disconnect") }}
+              </button>
+            </div>
           </div>
+
+          <!-- Conectar origem INLINE aqui mesmo (nada de mandar pra
+               configurações, que é tela de destinos). -->
           <p>
-            <router-link class="button button--flat" to="/settings/vault">
+            <button
+              v-if="!formOpen"
+              class="button button--flat"
+              type="button"
+              @click="openConnectForm"
+            >
               <i class="material-icons import-inline-icon">add</i>
               {{ t("import.connectNew") }}
-            </router-link>
+            </button>
+            <small class="import-hint">{{ t("import.temporaryHint") }}</small>
           </p>
+          <provider-form
+            v-if="formOpen"
+            :key="formKey"
+            :provider="null"
+            source-mode
+            @saved="onSourceSaved"
+            @oauth-started="onOAuthStarted"
+            @cancel="formOpen = false"
+          />
 
           <!-- Passo 2: navegar e selecionar -->
           <h3 class="import-step">{{ t("import.stepBrowse") }}</h3>
@@ -203,6 +241,50 @@
             {{ t("import.destNotEncrypted", { provider: destBlocker.name }) }}
           </p>
 
+          <fieldset class="import-mode">
+            <legend>{{ t("import.modeLabel") }}</legend>
+            <label class="import-mode__option">
+              <input v-model="moveMode" type="radio" :value="false" />
+              <span>
+                <strong>{{ t("import.copy") }}</strong>
+                <small class="import-hint">{{ t("import.copyHint") }}</small>
+              </span>
+            </label>
+            <label class="import-mode__option">
+              <input v-model="moveMode" type="radio" :value="true" />
+              <span>
+                <strong>{{ t("import.move") }}</strong>
+                <small class="import-hint">{{ t("import.moveHint") }}</small>
+              </span>
+            </label>
+          </fieldset>
+
+          <div v-if="moveMode" class="import-warning" role="alert">
+            <p>
+              <strong>{{ t("import.moveWarningTitle") }}</strong>
+              {{ t("import.moveWarning") }}
+            </p>
+            <p v-if="estimating" class="small">{{ t("import.estimating") }}</p>
+            <p v-else-if="!estimate" class="small">
+              {{ t("import.moveEstimateRequired") }}
+            </p>
+            <label v-else class="import-move-confirm">
+              <input v-model="moveConfirmed" type="checkbox" />
+              <span>
+                {{
+                  estimate.known
+                    ? t("import.moveConfirm", {
+                        files: estimate.files,
+                        size: prettyBytes(estimate.bytes, { binary: true }),
+                      })
+                    : t("import.moveConfirmUnknown", {
+                        files: estimate.files,
+                      })
+                }}
+              </span>
+            </label>
+          </div>
+
           <p class="import-radios">
             <label>
               <input v-model="overwrite" type="radio" :value="false" />
@@ -238,7 +320,7 @@
             }}
           </p>
           <p v-if="created" class="import-ok" role="status">
-            {{ t("import.created") }}
+            {{ t(createdMove ? "import.createdMove" : "import.created") }}
             <button
               type="button"
               class="button button--flat import-clear"
@@ -269,8 +351,14 @@
               :disabled="!canConfirm || creating"
               @click="confirmImport"
             >
-              <i class="material-icons import-inline-icon">cloud_download</i>
-              {{ creating ? t("import.creating") : t("import.confirm") }}
+              <i class="material-icons import-inline-icon">
+                {{ moveMode ? "drive_file_move" : "cloud_download" }}
+              </i>
+              {{
+                creating
+                  ? t("import.creating")
+                  : t(moveMode ? "import.confirmMove" : "import.confirm")
+              }}
             </button>
           </div>
           <p v-if="vaultStore.locked" class="import-hint">
@@ -283,11 +371,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, watch } from "vue";
+import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import prettyBytes from "pretty-bytes";
 import VaultUnlockForm from "@/components/VaultUnlockForm.vue";
+import ProviderForm from "@/components/settings/ProviderForm.vue";
 import {
   browseImport,
   createImport,
@@ -321,7 +410,13 @@ const entries = ref<ImportEntry[]>([]);
 const browsing = ref(false);
 const selected = ref<Set<string>>(new Set());
 const dest = ref("/Importados");
+const moveMode = ref(false); // padrão: copiar (mantém na origem)
+const moveConfirmed = ref(false);
 const overwrite = ref(false);
+const formOpen = ref(false);
+const formKey = ref(0);
+const disconnectingId = ref("");
+const createdMove = ref(false);
 const bwlimit = ref("");
 const estimate = ref<ImportEstimate | null>(null);
 const estimating = ref(false);
@@ -370,7 +465,10 @@ const canConfirm = computed(
     canEstimate.value &&
     normalizedDest.value !== "" &&
     destBlocker.value === null &&
-    !vaultStore.locked
+    !vaultStore.locked &&
+    // Mover exige estimativa carregada + confirmação explícita do que
+    // será apagado da origem.
+    (!moveMode.value || (estimate.value !== null && moveConfirmed.value))
 );
 
 const providerTypeLabel = (type: string): string =>
@@ -401,6 +499,16 @@ async function loadProviders() {
   error.value = "";
   try {
     await vaultStore.loadProviders();
+    if (
+      providerId.value &&
+      !sources.value.some((p) => p.id === providerId.value)
+    ) {
+      providerId.value = "";
+      entries.value = [];
+      selected.value = new Set();
+      estimate.value = null;
+      moveConfirmed.value = false;
+    }
   } catch (err) {
     error.value = t("import.providersFailed", {
       error: vaultErrorMessage(err),
@@ -432,8 +540,83 @@ function selectProvider(provider: VaultProvider) {
   entries.value = [];
   selected.value = new Set();
   estimate.value = null;
+  moveConfirmed.value = false;
   created.value = false;
   void browse("");
+}
+
+function openConnectForm() {
+  formKey.value++;
+  formOpen.value = true;
+}
+
+// Origem conectada inline: recarrega e já seleciona a nova.
+async function onSourceSaved(_created: boolean, provider?: VaultProvider) {
+  formOpen.value = false;
+  await loadProviders();
+  const fresh =
+    (provider &&
+      sources.value.find((p) => p.id === provider.id && p.enabled)) ||
+    (provider?.enabled ? provider : null);
+  if (fresh) selectProvider(fresh);
+  $showSuccess(t("import.connected"));
+}
+
+// OAuth abriu em outra aba: vigia a lista por ~2 min e seleciona a origem
+// nova quando o callback criar o provedor (o retorno ?connected=1 na aba
+// do OAuth também seleciona — ver onMounted).
+let oauthPoll: number | null = null;
+function stopOAuthPoll() {
+  if (oauthPoll !== null) {
+    window.clearInterval(oauthPoll);
+    oauthPoll = null;
+  }
+}
+function onOAuthStarted() {
+  stopOAuthPoll();
+  const known = new Set(sources.value.map((p) => p.id));
+  let attempts = 0;
+  oauthPoll = window.setInterval(async () => {
+    attempts++;
+    if (attempts > 40) {
+      stopOAuthPoll();
+      return;
+    }
+    await loadProviders();
+    const fresh = sources.value.find((p) => !known.has(p.id) && p.enabled);
+    if (fresh) {
+      stopOAuthPoll();
+      formOpen.value = false;
+      selectProvider(fresh);
+      $showSuccess(t("import.connected"));
+    }
+  }, 3000);
+}
+
+async function disconnect(provider: VaultProvider) {
+  if (!window.confirm(t("import.disconnectConfirm", { name: provider.name }))) {
+    return;
+  }
+  disconnectingId.value = provider.id;
+  error.value = "";
+  try {
+    await vaultStore.removeProvider(provider.id);
+    if (providerId.value === provider.id) {
+      providerId.value = "";
+      currentPath.value = "";
+      entries.value = [];
+      selected.value = new Set();
+      estimate.value = null;
+      moveConfirmed.value = false;
+    }
+    $showSuccess(t("import.disconnected"));
+  } catch (err) {
+    error.value = t("import.disconnectFailed", {
+      error: vaultErrorMessage(err),
+    });
+  } finally {
+    disconnectingId.value = "";
+  }
 }
 
 function toggleEntry(path: string) {
@@ -457,25 +640,55 @@ function clearSelection() {
   selected.value = new Set();
 }
 
+let estimateTimer: number | null = null;
+function scheduleAutoEstimate() {
+  if (estimateTimer !== null) window.clearTimeout(estimateTimer);
+  if (!moveMode.value || !canEstimate.value) return;
+  estimateTimer = window.setTimeout(() => void runEstimate(), 600);
+}
+
 watch(selected, () => {
   estimate.value = null;
+  moveConfirmed.value = false;
   created.value = false;
+  scheduleAutoEstimate();
 });
 
+// Trocar copiar/mover reseta a confirmação; ao escolher mover, estima
+// automaticamente pra mostrar quantos arquivos/GB serão apagados.
+watch(moveMode, () => {
+  moveConfirmed.value = false;
+  scheduleAutoEstimate();
+});
+
+let estimateSeq = 0;
 async function runEstimate() {
   if (!canEstimate.value) return;
+  const seq = ++estimateSeq;
+  const forProvider = providerId.value;
+  const paths = [...selected.value];
   estimating.value = true;
   error.value = "";
   try {
-    estimate.value = await estimateImport(providerId.value, [
-      ...selected.value,
-    ]);
+    const result = await estimateImport(forProvider, paths);
+    // Seleção/origem mudou no meio: resultado velho não vale (a
+    // confirmação de mover tem que ser sobre a seleção atual).
+    if (
+      seq === estimateSeq &&
+      forProvider === providerId.value &&
+      paths.length === selected.value.size &&
+      paths.every((path) => selected.value.has(path))
+    ) {
+      estimate.value = result;
+    }
   } catch (err) {
-    error.value = t("import.estimateFailed", {
-      error: vaultErrorMessage(err),
-    });
+    if (seq === estimateSeq) {
+      error.value = t("import.estimateFailed", {
+        error: vaultErrorMessage(err),
+      });
+    }
   } finally {
-    estimating.value = false;
+    if (seq === estimateSeq) estimating.value = false;
   }
 }
 
@@ -484,17 +697,22 @@ async function confirmImport() {
   creating.value = true;
   error.value = "";
   try {
+    const move = moveMode.value;
     await createImport({
       providerId: providerId.value,
       paths: [...selected.value],
       dest: normalizedDest.value,
+      move,
       overwrite: overwrite.value,
       bwlimit: bwlimit.value.trim(),
     });
     created.value = true;
+    createdMove.value = move;
     selected.value = new Set();
     estimate.value = null;
-    $showSuccess(t("import.created"));
+    moveConfirmed.value = false;
+    moveMode.value = false; // volta pro padrão seguro: copiar
+    $showSuccess(t(move ? "import.createdMove" : "import.created"));
     // Mostra o job no painel de tarefas na hora.
     jobsStore.start();
     await jobsStore.refresh();
@@ -516,6 +734,28 @@ onMounted(async () => {
   jobsStore.start();
   await vaultStore.refresh();
   await loadProviders();
+  if (connected.value && !providerId.value) {
+    // Retorno do OAuth: seleciona a origem recém-conectada (pelo nome
+    // guardado ao iniciar; senão a última temporária/última da lista).
+    let pendingName = "";
+    try {
+      pendingName = sessionStorage.getItem("import-pending-source") ?? "";
+      sessionStorage.removeItem("import-pending-source");
+    } catch {
+      /* sem storage */
+    }
+    const enabledSources = sources.value.filter((p) => p.enabled);
+    const fresh =
+      enabledSources.find((p) => p.name === pendingName) ??
+      [...enabledSources].reverse().find((p) => p.temporary) ??
+      enabledSources[enabledSources.length - 1];
+    if (fresh) selectProvider(fresh);
+  }
+});
+
+onUnmounted(() => {
+  stopOAuthPoll();
+  if (estimateTimer !== null) window.clearTimeout(estimateTimer);
 });
 </script>
 
@@ -566,27 +806,84 @@ onMounted(async () => {
 .import-provider {
   display: flex;
   align-items: center;
-  gap: 0.75em;
+  gap: 0.5em;
   width: 100%;
   padding: 0.85em 1em;
   border: 1px solid var(--borderPrimary);
   border-radius: 10px;
   background: var(--surfaceSecondary);
   color: var(--textSecondary);
+  box-sizing: border-box;
+}
+.import-provider__select {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.import-provider > i {
+.import-provider__select > i {
   color: #ff7a1a;
   font-size: 1.8em;
+}
+.import-disconnect {
+  flex: 0 0 auto;
+  min-height: 2.25em;
+  padding: 0.2em 0.6em;
+}
+.import-disconnect i {
+  vertical-align: middle;
+  font-size: 1.15em;
 }
 .import-provider--selected {
   border-color: #ff7a1a;
   outline: 1px solid #ff7a1a;
 }
-.import-provider[disabled] {
+.import-provider--disabled {
   opacity: 0.5;
+}
+.import-provider__select[disabled] {
   cursor: not-allowed;
+}
+.import-mode {
+  border: 1px solid var(--borderPrimary);
+  border-radius: 10px;
+  margin: 1em 0;
+  padding: 0.85em 1em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+}
+.import-mode legend {
+  padding: 0 0.4em;
+  font-weight: 600;
+  color: var(--textSecondary);
+}
+.import-mode__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+  cursor: pointer;
+}
+.import-mode__option input {
+  margin-top: 0.25em;
+}
+.import-move-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+  cursor: pointer;
+  font-weight: 600;
+}
+.import-move-confirm input {
+  margin-top: 0.25em;
 }
 .import-provider__main {
   display: flex;

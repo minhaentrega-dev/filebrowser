@@ -43,7 +43,7 @@ func TestImportFromLocalProvider(t *testing.T) {
 	var items []error
 	err = mgr.RunImport(context.Background(), "job1", ImportSpec{
 		ProviderID: p.ID, Paths: []string{"fotos", "doc.txt"}, Dest: "/Importados",
-	}, nil, func(idx int, err error) { items = append(items, err) })
+	}, nil, func(idx int, err error, deleted bool) { items = append(items, err) })
 	if err != nil {
 		t.Fatalf("import: %v (itens %v)", err, items)
 	}
@@ -151,5 +151,53 @@ func TestParseStatsLine(t *testing.T) {
 	}
 	if !parseStatsLine("Checks:                 5 / 10, 50%", prog, 0, 0, 0) || prog.FilesSkipped != 2 {
 		t.Fatalf("pulados errado: %+v", prog)
+	}
+}
+
+func TestImportMoveDeletesSourceAfterVerify(t *testing.T) {
+	mgr, dir := setupManager(t)
+	if err := mgr.Unlock("certa"); err != nil {
+		t.Fatal(err)
+	}
+	defer mgr.Lock()
+	src := filepath.Join(dir, "origem-move")
+	os.MkdirAll(filepath.Join(src, "fotos"), 0700)
+	os.WriteFile(filepath.Join(src, "fotos", "a.jpg"), []byte("foto-a"), 0600)
+	os.WriteFile(filepath.Join(src, "doc.txt"), []byte("documento"), 0600)
+	p, err := mgr.AddProviderTemporary("Origem Move", "local", false, map[string]string{"path": src}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Temporary {
+		t.Fatal("provedor devia ser temporário")
+	}
+	var deleted []bool
+	var prog ImportProgress
+	err = mgr.RunImport(context.Background(), "job-move", ImportSpec{
+		ProviderID: p.ID, Paths: []string{"fotos", "doc.txt"}, Dest: "/Movidos", Move: true,
+	}, func(pr ImportProgress) { prog = pr },
+		func(idx int, err error, del bool) { deleted = append(deleted, del) })
+	if err != nil {
+		t.Fatalf("move: %v", err)
+	}
+	if len(deleted) != 2 || !deleted[0] || !deleted[1] {
+		t.Fatalf("itens deviam estar deletados: %v", deleted)
+	}
+	if prog.FilesDeleted != 2 {
+		t.Fatalf("FilesDeleted=%d, esperado 2", prog.FilesDeleted)
+	}
+	if _, err := os.Stat(filepath.Join(src, "fotos")); !os.IsNotExist(err) {
+		t.Fatal("pasta origem devia ter sido apagada")
+	}
+	if _, err := os.Stat(filepath.Join(src, "doc.txt")); !os.IsNotExist(err) {
+		t.Fatal("doc origem devia ter sido apagado")
+	}
+	raw := filepath.Join(dir, "vault-raw", "Movidos")
+	if b, _ := os.ReadFile(filepath.Join(raw, "fotos", "a.jpg")); string(b) != "foto-a" {
+		t.Fatalf("foto movida não está no destino: %q", b)
+	}
+	// Principal como origem: bloqueado.
+	if _, err := mgr.Browse("principal", ""); !errors.Is(err, ErrPrimarySource) {
+		t.Fatalf("principal como origem devia bloquear: %v", err)
 	}
 }

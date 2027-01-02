@@ -23,7 +23,11 @@
           <div class="file-name">
             <i class="material-icons">{{ icon(job) }}</i>
             <span class="job-label">
-              {{ $t(`jobs.${job.action}`) }}
+              {{
+                job.action === "import" && job.move
+                  ? $t("jobs.importMove")
+                  : $t(`jobs.${job.action}`)
+              }}
               <template v-if="job.action === 'import' && job.sourceName">
                 · {{ job.sourceName }}
                 <template v-if="job.dest">→ {{ job.dest }}</template>
@@ -66,6 +70,9 @@
             <div v-bind:style="{ width: percent(job) + '%' }"></div>
           </div>
           <div class="job-detail" v-if="detail(job)">{{ detail(job) }}</div>
+          <div class="job-deleted" v-if="deletedItems(job).length > 0">
+            {{ $t("jobs.deletedItems") }}: {{ deletedItems(job).join(", ") }}
+          </div>
           <div class="job-note" v-if="job.note">{{ job.note }}</div>
           <div class="job-errors" v-if="job.failed > 0">
             {{ $t("jobs.failed", { count: job.failed }) }}:
@@ -165,6 +172,9 @@ const detail = (job: BackgroundJob): string => {
   if ((job.filesSkipped ?? 0) > 0) {
     parts.push(t("jobs.skipped", { count: job.filesSkipped ?? 0 }));
   }
+  if (job.move && (job.filesDeleted ?? 0) > 0) {
+    parts.push(t("jobs.deleted", { count: job.filesDeleted ?? 0 }));
+  }
   if (job.status === "running" && (job.speedBps ?? 0) > 0) {
     parts.push(
       t("jobs.speed", {
@@ -178,8 +188,20 @@ const detail = (job: BackgroundJob): string => {
   return parts.join(" · ");
 };
 
+// Relatório do mover: itens já apagados da origem (máx. 5 nomes + resto).
+const deletedItems = (job: BackgroundJob): string[] => {
+  if (job.action !== "import" || !job.move) return [];
+  const deleted = job.items.filter((i) => i.deleted).map((i) => i.src);
+  if (deleted.length <= 5) return deleted;
+  return [
+    ...deleted.slice(0, 5),
+    t("jobs.deletedMore", { count: deleted.length - 5 }),
+  ];
+};
+
 const icon = (job: BackgroundJob) => {
   if (job.status === "done") return "check_circle";
+  if (job.action === "import" && job.move) return "drive_file_move";
   if (job.status === "error") return "error";
   if (job.status === "cancelled") return "cancel";
   return {
@@ -219,6 +241,7 @@ const retry = (job: BackgroundJob) => run(job, () => jobsStore.retry(job.id));
 
 <style scoped>
 .job-detail,
+.job-deleted,
 .job-note {
   font-size: 0.82em;
   color: var(--textPrimary);

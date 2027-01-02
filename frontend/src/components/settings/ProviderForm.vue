@@ -1,8 +1,17 @@
 <template>
   <form class="provider-form" @submit.prevent="save">
     <h3>
-      {{ isEdit ? t("vault.editProvider") : t("vault.addProvider") }}
+      {{
+        sourceMode
+          ? t("import.connectInline")
+          : isEdit
+            ? t("vault.editProvider")
+            : t("vault.addProvider")
+      }}
     </h3>
+    <p v-if="sourceMode" class="provider-form__hint">
+      {{ t("import.connectInlineHint") }}
+    </p>
 
     <div class="provider-form__grid">
       <p>
@@ -12,7 +21,7 @@
           v-model="name"
           class="input input--block"
           type="text"
-          :placeholder="t('vault.providerName')"
+          :placeholder="sourceMode ? suggestedName : t('vault.providerName')"
         />
       </p>
       <p>
@@ -101,7 +110,9 @@
       {{ t("vault.testSavedHint") }}
     </p>
 
-    <p>
+    <!-- Origem de importação: crypt sempre desligado (a cifra é aplicada
+         no destino, o cofre) — sem toggle pra não esconder os arquivos. -->
+    <p v-if="!sourceMode">
       <label class="provider-form__check">
         <input v-model="crypt" type="checkbox" />
         {{ t("vault.cryptLabel") }}
@@ -109,6 +120,14 @@
       <small class="provider-form__hint">{{
         t(isSourceType ? "vault.cryptHelpSource" : "vault.cryptHelp")
       }}</small>
+    </p>
+
+    <p v-if="sourceMode">
+      <label class="provider-form__check">
+        <input v-model="saveForReuse" type="checkbox" />
+        {{ t("import.saveForReuse") }}
+      </label>
+      <small class="provider-form__hint">{{ t("import.temporaryHint") }}</small>
     </p>
 
     <p v-if="isEdit">
@@ -137,7 +156,7 @@
         {{ testing ? t("vault.testing") : t("vault.test") }}
       </button>
       <button class="button" type="submit" :disabled="saving || testing">
-        {{ t("buttons.save") }}
+        {{ sourceMode ? t("import.connect") : t("buttons.save") }}
       </button>
       <button
         class="button button--flat button--grey"
@@ -167,9 +186,16 @@ import {
 import { useVaultStore } from "@/stores/vault";
 import { baseURL } from "@/utils/constants";
 
-const props = defineProps<{ provider: VaultProvider | null }>();
+// sourceMode: conectar origem inline na tela Importar. Crypt forçado
+// desligado, checkbox "salvar pra reusar" desmarcado = conexão temporária
+// (descartada ao fim da importação). Em settings (sem a prop) nada muda.
+const props = withDefaults(
+  defineProps<{ provider: VaultProvider | null; sourceMode?: boolean }>(),
+  { sourceMode: false }
+);
 const emit = defineEmits<{
-  saved: [created: boolean];
+  saved: [created: boolean, provider?: VaultProvider];
+  oauthStarted: [];
   cancel: [];
 }>();
 
@@ -198,7 +224,9 @@ const s3Providers = ["AWS", "Backblaze", "Cloudflare", "MinIO", "Other"];
 
 const name = ref(props.provider?.name ?? "");
 const type = ref<ProviderType>(props.provider?.type ?? "s3");
-const crypt = ref(props.provider?.crypt ?? true); // padrão: ligado
+const crypt = ref(props.sourceMode ? false : (props.provider?.crypt ?? true)); // padrão: ligado (destino); origem: sempre desligado
+const saveForReuse = ref(false); // desmarcado = temporária
+const temporary = computed(() => props.sourceMode && !saveForReuse.value);
 const enabled = ref(props.provider?.enabled ?? true);
 const saving = ref(false);
 const testing = ref(false);
@@ -216,8 +244,28 @@ const isSourceType = computed(
   () => isOAuthType.value || type.value === "icloud"
 );
 
+// Nome padrão sugerido da origem (placeholder; usado se ficar vazio).
+const SOURCE_NAMES: Record<ProviderType, string> = {
+  s3: "S3",
+  sftp: "SFTP / Storage Box",
+  webdav: "WebDAV",
+  local: "Pasta local",
+  storagebox: "Storage Box",
+  drive: "Google Drive",
+  onedrive: "OneDrive",
+  dropbox: "Dropbox",
+  icloud: "iCloud",
+};
+const suggestedName = computed(() =>
+  t("import.sourceNameSuggestion", { type: SOURCE_NAMES[type.value] })
+);
+const effectiveName = (): string =>
+  name.value.trim() ||
+  (props.sourceMode ? suggestedName.value : name.value.trim());
+
 watch(type, () => {
-  if (!isEdit.value) crypt.value = !isSourceType.value;
+  if (props.sourceMode) crypt.value = false;
+  else if (!isEdit.value) crypt.value = !isSourceType.value;
   oauthOpened.value = false;
   oauthUrl.value = "";
   testResult.value = null;
@@ -431,7 +479,7 @@ const requiredKeys = (): string[] => {
 
 const validate = (requireName = true): boolean => {
   error.value = "";
-  if (requireName && name.value.trim() === "") {
+  if (requireName && effectiveName() === "") {
     error.value = t("vault.fieldRequired", { field: t("vault.providerName") });
     return false;
   }
@@ -464,7 +512,7 @@ const connectOAuth = async () => {
   error.value = "";
   testResult.value = null;
   oauthOpened.value = false;
-  if (name.value.trim() === "") {
+  if (effectiveName() === "") {
     error.value = t("vault.fieldRequired", { field: t("vault.providerName") });
     return;
   }
@@ -483,10 +531,21 @@ const connectOAuth = async () => {
   try {
     const { url } = await startOAuth(
       type.value as OAuthProviderType,
-      name.value.trim(),
+      effectiveName(),
       values.clientId.trim(),
-      values.clientSecret.trim()
+      values.clientSecret.trim(),
+      temporary.value
     );
+    if (props.sourceMode) {
+      // O callback volta pra /import?connected=1: guarda o nome pra tela
+      // selecionar exatamente a origem recém-conectada.
+      try {
+        sessionStorage.setItem("import-pending-source", effectiveName());
+      } catch {
+        /* sem storage: a tela cai pra última origem da lista */
+      }
+      emit("oauthStarted");
+    }
     oauthUrl.value = url;
     if (popup) {
       popup.opener = null;
@@ -548,20 +607,21 @@ const save = async () => {
   try {
     if (isEdit.value && props.provider) {
       await vaultStore.editProvider(props.provider.id, {
-        name: name.value.trim(),
+        name: effectiveName(),
         crypt: crypt.value,
         enabled: enabled.value,
         fields: buildFields(),
       });
       emit("saved", false);
     } else {
-      await vaultStore.addProvider({
-        name: name.value.trim(),
+      const created = await vaultStore.addProvider({
+        name: effectiveName(),
         type: type.value,
-        crypt: crypt.value,
+        crypt: props.sourceMode ? false : crypt.value,
+        temporary: temporary.value,
         fields: buildFields(),
       });
-      emit("saved", true);
+      emit("saved", true, created);
     }
   } catch (err) {
     error.value = t("vault.providerSaveFailed", {
