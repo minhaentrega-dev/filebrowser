@@ -23,14 +23,14 @@ describe("provider-fields", () => {
     ];
     const fields = buildProviderFields(defs, {
       host: "u123.your-storagebox.de",
-      port: 23, // number, como o Vue entrega
+      port: "23", // number, como o Vue entrega
       user: "u123",
       password: "segredo",
       path: "",
     });
     expect(fields).toEqual({
       host: "u123.your-storagebox.de",
-      port: 23,
+      port: "23",
       user: "u123",
       password: "segredo",
     });
@@ -41,6 +41,6 @@ describe("provider-fields", () => {
       [{ key: "port" }, { key: "token" }, { key: "clientId" }],
       { port: " 22 ", token: null, clientId: undefined }
     );
-    expect(fields).toEqual({ port: 22 });
+    expect(fields).toEqual({ port: "22" });
   });
 });

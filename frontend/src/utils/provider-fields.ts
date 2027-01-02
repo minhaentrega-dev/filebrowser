@@ -10,8 +10,9 @@ export interface ProviderFieldDef {
   key: string;
 }
 
-// Monta os campos pra API: normaliza pra texto, descarta vazio (opcional
-// ou "manter segredo atual") e porta vira número.
+// Monta os campos pra API: tudo texto (o backend guarda campos como
+// string; porta como número causava 400 no decode), descarta vazio
+// (opcional ou "manter segredo atual").
 export const buildProviderFields = (
   defs: ProviderFieldDef[],
   values: Record<string, unknown>
@@ -20,7 +21,7 @@ export const buildProviderFields = (
   for (const def of defs) {
     const raw = textValue(values[def.key]);
     if (raw === "") continue;
-    fields[def.key] = def.key === "port" ? Number(raw) : raw;
+    fields[def.key] = raw;
   }
   return fields;
 };
