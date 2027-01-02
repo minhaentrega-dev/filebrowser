@@ -19,6 +19,10 @@
 
         <div class="card-content">
           <p class="small">{{ t("import.description") }}</p>
+          <p class="import-direction">
+            <i class="material-icons">arrow_forward</i>
+            <strong>{{ t("import.direction") }}</strong>
+          </p>
           <p class="import-encrypted-hint">
             <i class="material-icons">lock</i>
             {{ t("import.encryptedHint") }}
@@ -42,12 +46,12 @@
           <p v-if="vaultStore.loadingProviders" class="small">
             {{ t("files.loading") }}
           </p>
-          <p v-else-if="providers.length === 0" class="small">
+          <p v-else-if="sources.length === 0" class="small">
             {{ t("import.noProviders") }}
           </p>
           <div v-else class="import-providers">
             <button
-              v-for="provider in providers"
+              v-for="provider in sources"
               :key="provider.id"
               type="button"
               class="import-provider"
@@ -60,9 +64,6 @@
               <i class="material-icons">{{ providerIcon(provider.type) }}</i>
               <span class="import-provider__main">
                 <strong>{{ provider.name }}</strong>
-                <span v-if="provider.primary" class="import-badge">
-                  {{ t("vault.primary") }}
-                </span>
                 <span class="import-provider__sub">
                   {{ providerTypeLabel(provider.type) }} ·
                   {{
@@ -186,7 +187,7 @@
           <!-- Passo 3: destino e opções -->
           <h3 class="import-step">{{ t("import.stepDest") }}</h3>
           <p>
-            <label for="import-dest">{{ t("import.dest") }}</label>
+            <label for="import-dest">{{ t("import.destLabel") }}</label>
             <input
               id="import-dest"
               v-model="dest"
@@ -311,6 +312,9 @@ const $showSuccess = inject<IToastSuccess>("$showSuccess")!;
 const connected = computed(() => route.query.connected === "1");
 
 const providers = computed(() => vaultStore.providers);
+// Origens são só contas externas: o provedor principal é o destino
+// cifrado do cofre e nunca aparece como origem.
+const sources = computed(() => providers.value.filter((p) => !p.primary));
 const providerId = ref("");
 const currentPath = ref("");
 const entries = ref<ImportEntry[]>([]);
@@ -531,6 +535,13 @@ onMounted(async () => {
 }
 .import-title h2 i {
   color: #ff7a1a;
+}
+.import-direction {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  color: #ff7a1a;
+  font-size: 1.05em;
 }
 .import-encrypted-hint {
   display: flex;

@@ -144,8 +144,16 @@ func joinRemote(remote, rel string) string {
 
 func (m *Manager) rcloneCmd(ctx context.Context, args ...string) *exec.Cmd {
 	full := append([]string{"--config", m.runConfigPath()}, args...)
-	return exec.CommandContext(ctx, m.cfg.RcloneBin, full...)
+	cmd := exec.CommandContext(ctx, m.cfg.RcloneBin, full...)
+	// VPS de 1GB: limita o heap do rclone pra importação não derrubar
+	// o painel/montagem por OOM.
+	cmd.Env = append(os.Environ(), "GOMEMLIMIT=160MiB", "GOGC=50")
+	return cmd
 }
+
+// ErrPrimarySource: o provedor principal é o destino cifrado do cofre,
+// nunca origem de importação.
+var ErrPrimarySource = errors.New("o provedor principal é o destino do cofre, não uma origem de importação — conecte uma conta externa")
 
 type lsjsonEntry struct {
 	Name    string `json:"Name"`
@@ -170,6 +178,10 @@ func (m *Manager) Browse(providerID, dir string) ([]ImportEntry, error) {
 	if p == nil {
 		m.mu.Unlock()
 		return nil, ErrNotFound
+	}
+	if p.Primary {
+		m.mu.Unlock()
+		return nil, ErrPrimarySource
 	}
 	remote := sourceRemote(p)
 	m.mu.Unlock()
@@ -214,6 +226,10 @@ func (m *Manager) Estimate(providerID string, paths []string) (ImportEstimate, e
 	if p == nil {
 		m.mu.Unlock()
 		return ImportEstimate{}, ErrNotFound
+	}
+	if p.Primary {
+		m.mu.Unlock()
+		return ImportEstimate{}, ErrPrimarySource
 	}
 	remote := sourceRemote(p)
 	m.mu.Unlock()
@@ -273,6 +289,10 @@ func (m *Manager) RunImport(ctx context.Context, jobID string, spec ImportSpec,
 	if src == nil {
 		m.mu.Unlock()
 		return ErrNotFound
+	}
+	if src.Primary {
+		m.mu.Unlock()
+		return ErrPrimarySource
 	}
 	srcRemote := sourceRemote(src)
 	destRemote, destProvider, destSub, err := m.destRemoteLocked(spec.Dest)
