@@ -206,5 +206,12 @@ describe("vault api", () => {
     );
     expect(vaultErrorMessage(new Error('{"message":"falhou"}'))).toBe("falhou");
     expect(vaultErrorMessage(new Error("texto puro"))).toBe("texto puro");
+    // Regressão 1.7.1: 400 do backend vem com motivo entre parênteses;
+    // a UI mostra o motivo, nunca o genérico "400 Bad Request".
+    expect(
+      vaultErrorMessage(
+        new Error("400 Bad Request (SFTP precisa de host, usuário e senha)")
+      )
+    ).toBe("SFTP precisa de host, usuário e senha");
   });
 });

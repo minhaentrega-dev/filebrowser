@@ -32,7 +32,7 @@ export function isOAuthProviderType(
   return (OAUTH_PROVIDER_TYPES as ProviderType[]).includes(type);
 }
 
-export type ProviderFields = Record<string, string | number | undefined>;
+export type ProviderFields = Record<string, string | undefined>;
 
 export interface VaultProviderSummary {
   id: string;
@@ -140,6 +140,9 @@ export function vaultErrorMessage(err: unknown): string {
         /* texto puro */
       }
     }
+    // Backend devolve "400 Bad Request (motivo)": mostra só o motivo.
+    const withReason = text.match(/^\d{3} [^(]+\((.+)\)$/s);
+    if (withReason) return withReason[1].trim();
     return text;
   }
   return String(err);

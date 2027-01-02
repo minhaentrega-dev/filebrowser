@@ -3,6 +3,7 @@ package fbhttp
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -17,6 +18,55 @@ import (
 // (a tela de cofre trancado aparece pra qualquer usuário logado).
 
 var vaultUnlockLimiter = newLoginRateLimiter(5, time.Minute)
+
+// providerFields aceita valores texto ou número no JSON (ex.: porta do
+// SFTP vindo de input type="number" chega como 23, não "23") e normaliza
+// tudo pra texto, que é o formato interno dos campos de provedor.
+type providerFields map[string]string
+
+func (f *providerFields) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	out := providerFields{}
+	for k, v := range raw {
+		var text string
+		if err := json.Unmarshal(v, &text); err == nil {
+			out[k] = text
+			continue
+		}
+		var num json.Number
+		if err := json.Unmarshal(v, &num); err == nil {
+			out[k] = num.String()
+			continue
+		}
+		var flag bool
+		if err := json.Unmarshal(v, &flag); err == nil {
+			out[k] = strconv.FormatBool(flag)
+			continue
+		}
+		if string(v) == "null" {
+			continue
+		}
+		return fmt.Errorf("campo %q com valor inválido", k)
+	}
+	*f = out
+	return nil
+}
+
+// decodeVaultJSON lê o corpo e devolve motivo legível (sem ecoar valores,
+// que podem ser segredo) em vez de 400 genérico.
+func decodeVaultJSON(r *http.Request, dst interface{}) error {
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) && typeErr.Field != "" {
+			return fmt.Errorf("campo %q com tipo inválido", typeErr.Field)
+		}
+		return errors.New("corpo da requisição inválido")
+	}
+	return nil
+}
 
 // activeVault é o gerenciador do cofre quando ligado (nil = desligado).
 var activeVault *vault.Manager
@@ -61,8 +111,11 @@ func vaultUnlockHandler(mgr *vault.Manager) handleFunc {
 		var req struct {
 			Password string `json:"password"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Password == "" {
-			return http.StatusBadRequest, nil
+		if err := decodeVaultJSON(r, &req); err != nil {
+			return http.StatusBadRequest, err
+		}
+		if req.Password == "" {
+			return http.StatusBadRequest, errors.New("senha é obrigatória")
 		}
 		// A senha nunca é logada nem devolvida.
 		if err := mgr.Unlock(req.Password); err != nil {
@@ -116,8 +169,8 @@ func vaultSettingsHandler(mgr *vault.Manager) handleFunc {
 		var req struct {
 			AutoLockMinutes int `json:"autoLockMinutes"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			return http.StatusBadRequest, nil
+		if err := decodeVaultJSON(r, &req); err != nil {
+			return http.StatusBadRequest, err
 		}
 		if err := mgr.SetAutoLockMinutes(req.AutoLockMinutes); err != nil {
 			return http.StatusBadRequest, err
@@ -172,13 +225,13 @@ func vaultProvidersListHandler(mgr *vault.Manager) handleFunc {
 }
 
 type providerRequest struct {
-	Name      string            `json:"name"`
-	Type      string            `json:"type"`
-	Crypt     bool              `json:"crypt"`
-	Enabled   *bool             `json:"enabled"`
-	Temporary bool              `json:"temporary"`
-	Fields    map[string]string `json:"fields"`
-	ID        string            `json:"id"`
+	Name      string         `json:"name"`
+	Type      string         `json:"type"`
+	Crypt     bool           `json:"crypt"`
+	Enabled   *bool          `json:"enabled"`
+	Temporary bool           `json:"temporary"`
+	Fields    providerFields `json:"fields"`
+	ID        string         `json:"id"`
 }
 
 func vaultProviderCreateHandler(mgr *vault.Manager) handleFunc {
@@ -190,10 +243,10 @@ func vaultProviderCreateHandler(mgr *vault.Manager) handleFunc {
 			return http.StatusForbidden, nil
 		}
 		var req providerRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			return http.StatusBadRequest, nil
+		if err := decodeVaultJSON(r, &req); err != nil {
+			return http.StatusBadRequest, err
 		}
-		p, err := mgr.AddProviderTemporary(req.Name, req.Type, req.Crypt, req.Fields, req.Temporary)
+		p, err := mgr.AddProviderTemporary(req.Name, req.Type, req.Crypt, map[string]string(req.Fields), req.Temporary)
 		if err != nil {
 			return http.StatusBadRequest, err
 		}
@@ -210,14 +263,14 @@ func vaultProviderUpdateHandler(mgr *vault.Manager) handleFunc {
 			return http.StatusForbidden, nil
 		}
 		var req providerRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			return http.StatusBadRequest, nil
+		if err := decodeVaultJSON(r, &req); err != nil {
+			return http.StatusBadRequest, err
 		}
 		enabled := true
 		if req.Enabled != nil {
 			enabled = *req.Enabled
 		}
-		p, err := mgr.UpdateProvider(mux.Vars(r)["id"], req.Name, req.Crypt, enabled, req.Fields)
+		p, err := mgr.UpdateProvider(mux.Vars(r)["id"], req.Name, req.Crypt, enabled, map[string]string(req.Fields))
 		if err != nil {
 			if errors.Is(err, vault.ErrNotFound) {
 				return http.StatusNotFound, err
@@ -255,10 +308,10 @@ func vaultProviderTestHandler(mgr *vault.Manager) handleFunc {
 			return http.StatusForbidden, nil
 		}
 		var req providerRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			return http.StatusBadRequest, nil
+		if err := decodeVaultJSON(r, &req); err != nil {
+			return http.StatusBadRequest, err
 		}
-		p := &vault.Provider{Name: req.Name, Type: req.Type, Crypt: req.Crypt, Fields: req.Fields}
+		p := &vault.Provider{Name: req.Name, Type: req.Type, Crypt: req.Crypt, Fields: map[string]string(req.Fields)}
 		if req.ID != "" {
 			found := false
 			for _, cand := range mgr.Providers() {
