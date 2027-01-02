@@ -388,6 +388,7 @@ import {
 import { vaultErrorMessage, type VaultProvider } from "@/api/vault";
 import { useJobsStore } from "@/stores/jobs";
 import { useLayoutStore } from "@/stores/layout";
+import { textValue } from "@/utils/provider-fields";
 import { useVaultStore } from "@/stores/vault";
 
 const { t, te, locale } = useI18n();
@@ -429,7 +430,7 @@ const selectedProvider = computed(
 );
 
 const normalizedDest = computed(() => {
-  const trimmed = dest.value.trim().replace(/\/+$/, "");
+  const trimmed = textValue(dest.value).replace(/\/+$/, "");
   if (trimmed === "") return "";
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 });
@@ -704,7 +705,7 @@ async function confirmImport() {
       dest: normalizedDest.value,
       move,
       overwrite: overwrite.value,
-      bwlimit: bwlimit.value.trim(),
+      bwlimit: textValue(bwlimit.value),
     });
     created.value = true;
     createdMove.value = move;
