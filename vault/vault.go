@@ -61,6 +61,9 @@ type Provider struct {
 	// Bootstrap indica config base herdada (Storage Box) ainda não cifrada
 	// com a senha do cofre; some no primeiro desbloqueio com senha.
 	Bootstrap bool `json:"bootstrap,omitempty"`
+	// Temporary: conexão de origem criada inline numa importação; é
+	// descartada ao fim do job, salvo se o usuário mandar salvar.
+	Temporary bool `json:"temporary,omitempty"`
 }
 
 // Path é o caminho do provedor dentro do drive ("/" pro principal).
@@ -84,15 +87,16 @@ type Event struct {
 }
 
 type ProviderStatus struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Slug    string `json:"slug"`
-	Type    string `json:"type"`
-	Primary bool   `json:"primary"`
-	Enabled bool   `json:"enabled"`
-	Crypt   bool   `json:"crypt"`
-	Mounted bool   `json:"mounted"`
-	Path    string `json:"path"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Slug      string `json:"slug"`
+	Type      string `json:"type"`
+	Primary   bool   `json:"primary"`
+	Enabled   bool   `json:"enabled"`
+	Crypt     bool   `json:"crypt"`
+	Mounted   bool   `json:"mounted"`
+	Path      string `json:"path"`
+	Temporary bool   `json:"temporary,omitempty"`
 }
 
 type Status struct {
@@ -332,7 +336,7 @@ func (m *Manager) Status(includeProviders bool) Status {
 			st.Providers = append(st.Providers, ProviderStatus{
 				ID: p.ID, Name: p.Name, Slug: p.Slug, Type: p.Type,
 				Primary: p.Primary, Enabled: p.Enabled, Crypt: p.Crypt,
-				Mounted: m.isMountpoint(m.mountpointLocked(p)), Path: p.Path(),
+				Mounted: m.isMountpoint(m.mountpointLocked(p)), Path: p.Path(), Temporary: p.Temporary,
 			})
 		}
 	}
@@ -613,6 +617,20 @@ func (m *Manager) isMountpoint(path string) bool {
 	return false
 }
 
+// mountHealthyLocked: montagem FUSE morta (rclone morto por OOM) segue
+// em /proc/mounts mas stat retorna ENOTCONN — não conta como viva.
+func (m *Manager) mountHealthyLocked(p *Provider) bool {
+	mp := m.mountpointLocked(p)
+	if !m.isMountpoint(mp) {
+		return false
+	}
+	if mountpointChecker != nil {
+		return true
+	}
+	_, err := os.Stat(mp)
+	return err == nil
+}
+
 func (m *Manager) mountLocked(p *Provider) error {
 	mp := m.mountpointLocked(p)
 	if m.isMountpoint(mp) {
@@ -631,6 +649,7 @@ func (m *Manager) mountLocked(p *Provider) error {
 		args = append(args, "--cache-dir", m.cfg.CacheDir)
 	}
 	cmd := exec.Command(m.cfg.RcloneBin, args...)
+	cmd.Env = append(os.Environ(), "GOMEMLIMIT=192MiB", "GOGC=50")
 	cmd.Stdout = nil
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
@@ -918,6 +937,18 @@ func (m *Manager) watchdog() {
 	for range ticker.C {
 		m.mu.Lock()
 		if m.unlocked {
+			// Remontagem primeiro: adiar o auto-lock não pode pular isto.
+			for _, p := range m.st.Providers {
+				if p.Enabled && !m.mountHealthyLocked(p) {
+					m.eventLocked(fmt.Sprintf("montagem de %s caiu; remontando", p.Name))
+					if m.isMountpoint(m.mountpointLocked(p)) {
+						_ = exec.Command("fusermount3", "-uz", m.mountpointLocked(p)).Run()
+					}
+					if err := m.mountLocked(p); err != nil {
+						m.eventLocked(fmt.Sprintf("falha ao remontar %s: %v", p.Name, err))
+					}
+				}
+			}
 			if !m.autoLockAt.IsZero() && m.now().After(m.autoLockAt) {
 				if m.ActivityFunc != nil && m.ActivityFunc() {
 					m.autoLockAt = m.now().Add(5 * time.Minute)
@@ -925,15 +956,6 @@ func (m *Manager) watchdog() {
 				} else {
 					m.lockLocked()
 					m.eventLocked("cofre trancado automaticamente (auto-lock)")
-				}
-			} else {
-				for _, p := range m.st.Providers {
-					if p.Enabled && !m.isMountpoint(m.mountpointLocked(p)) {
-						m.eventLocked(fmt.Sprintf("montagem de %s caiu; remontando", p.Name))
-						if err := m.mountLocked(p); err != nil {
-							m.eventLocked(fmt.Sprintf("falha ao remontar %s: %v", p.Name, err))
-						}
-					}
 				}
 			}
 		}
@@ -1038,19 +1060,24 @@ func (m *Manager) TestProvider(p *Provider) error {
 
 // AddProvider testa, salva (credenciais cifradas) e monta um provedor.
 func (m *Manager) AddProvider(name, typ string, crypt bool, fields map[string]string) (*Provider, error) {
+	return m.AddProviderTemporary(name, typ, crypt, fields, false)
+}
+
+func (m *Manager) AddProviderTemporary(name, typ string, crypt bool, fields map[string]string, temporary bool) (*Provider, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.unlocked || m.adopted {
 		return nil, errors.New("desbloqueie o cofre com a senha pra adicionar provedores")
 	}
 	p := &Provider{
-		ID:      strconv.FormatInt(m.now().UnixNano(), 36),
-		Name:    strings.TrimSpace(name),
-		Slug:    slugify(name),
-		Type:    typ,
-		Enabled: true,
-		Crypt:   crypt,
-		Fields:  fields,
+		ID:        strconv.FormatInt(m.now().UnixNano(), 36),
+		Name:      strings.TrimSpace(name),
+		Slug:      slugify(name),
+		Type:      typ,
+		Enabled:   true,
+		Crypt:     crypt,
+		Fields:    fields,
+		Temporary: temporary,
 	}
 	if p.Slug == "" {
 		return nil, errors.New("nome inválido")

@@ -36,6 +36,9 @@ type Item struct {
 	// lixeira); a API pública de jobs ignora/limpa estes campos.
 	Permanent bool   `json:"permanent,omitempty"`
 	TrashID   string `json:"trashID,omitempty"`
+	// Deleted: importação em modo mover apagou este item da origem
+	// depois de copiar e verificar no destino.
+	Deleted bool `json:"deleted,omitempty"`
 }
 
 type Job struct {
@@ -57,6 +60,8 @@ type Job struct {
 	SourceName   string `json:"sourceName,omitempty"`
 	Dest         string `json:"dest,omitempty"`
 	Overwrite    bool   `json:"overwrite,omitempty"`
+	Move         bool   `json:"move,omitempty"`
+	FilesDeleted int64  `json:"filesDeleted,omitempty"`
 	BwLimit      string `json:"bwlimit,omitempty"`
 	BytesTotal   int64  `json:"bytesTotal,omitempty"`
 	BytesDone    int64  `json:"bytesDone,omitempty"`

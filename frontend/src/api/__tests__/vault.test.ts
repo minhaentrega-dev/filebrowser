@@ -12,6 +12,7 @@ import {
   getVaultStatus,
   lockVault,
   normalizeStatus,
+  startOAuth,
   testVaultProvider,
   unlockVault,
   updateVaultProvider,
@@ -165,6 +166,38 @@ describe("vault api", () => {
     const byId = await testVaultProvider({ id: "p1" });
     expect(byId.ok).toBe(true);
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ id: "p1" });
+  });
+
+  it("origem temporária: create e OAuth mandam temporary", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ id: "tmp1", temporary: true }));
+    const created = await createVaultProvider({
+      name: "Drive (importação)",
+      type: "drive",
+      crypt: false,
+      temporary: true,
+      fields: { token: "{}" },
+    });
+    expect(created.temporary).toBe(true);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      temporary: true,
+      crypt: false,
+    });
+
+    fetchMock.mockResolvedValue(jsonResponse({ url: "https://auth" }));
+    await startOAuth("drive", "Drive", "cid", "secret", true);
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/vault/oauth/start");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      type: "drive",
+      name: "Drive",
+      clientId: "cid",
+      clientSecret: "secret",
+      temporary: true,
+    });
+
+    // Sem o parâmetro (settings): temporary=false explícito.
+    fetchMock.mockResolvedValue(jsonResponse({ url: "https://auth" }));
+    await startOAuth("dropbox", "Dropbox", "cid", "secret");
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body).temporary).toBe(false);
   });
 
   it("vaultErrorMessage extrai erro de JSON e mantém texto puro", () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 
 vi.mock("@/stores/auth", () => ({
   useAuthStore: () => ({ jwt: "test" }),
@@ -6,7 +6,7 @@ vi.mock("@/stores/auth", () => ({
 vi.mock("@/utils/auth", () => ({ renew: vi.fn(), logout: vi.fn() }));
 vi.mock("@/utils/constants", () => ({ baseURL: "" }));
 
-import { destCryptBlocker } from "../import";
+import { createImport, destCryptBlocker } from "../import";
 import type { VaultProviderSummary } from "../vault";
 
 const provider = (
@@ -76,5 +76,53 @@ describe("destCryptBlocker (cifra obrigatória na importação)", () => {
     expect(
       destCryptBlocker("/backup/x", [{ ...primary, crypt: false }, backup])
     ).toBeNull();
+  });
+});
+
+describe("createImport (copiar vs mover)", () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValue({
+      status: 202,
+      statusText: "",
+      headers: { get: () => null },
+      json: async () => ({ id: "job1", action: "import", move: true }),
+      text: async () => "",
+    });
+  });
+
+  it("move=true vai no payload (apaga da origem pós-verificação)", async () => {
+    const job = await createImport({
+      providerId: "p1",
+      paths: ["/Fotos"],
+      dest: "/Importados",
+      move: true,
+      overwrite: false,
+      bwlimit: "",
+    });
+    expect(job.move).toBe(true);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/import");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      providerId: "p1",
+      paths: ["/Fotos"],
+      dest: "/Importados",
+      move: true,
+      overwrite: false,
+      bwlimit: "",
+    });
+  });
+
+  it("move=false é copiar (mantém na origem)", async () => {
+    await createImport({
+      providerId: "p1",
+      paths: ["/a.txt"],
+      dest: "/Importados",
+      move: false,
+      overwrite: true,
+      bwlimit: "5M",
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).move).toBe(false);
   });
 });

@@ -136,6 +136,7 @@ type providerJSON struct {
 	Crypt     bool              `json:"crypt"`
 	Mounted   bool              `json:"mounted"`
 	Path      string            `json:"path"`
+	Temporary bool              `json:"temporary,omitempty"`
 	Fields    map[string]string `json:"fields"`
 	HasSecret bool              `json:"hasSecret"`
 }
@@ -150,7 +151,7 @@ func toProviderJSON(mgr *vault.Manager, p *vault.Provider) providerJSON {
 	return providerJSON{
 		ID: p.ID, Name: p.Name, Slug: p.Slug, Type: p.Type, Primary: p.Primary,
 		Enabled: p.Enabled, Crypt: p.Crypt, Mounted: mounted, Path: p.Path(),
-		Fields: p.PublicFields(), HasSecret: p.HasSecret(),
+		Temporary: p.Temporary, Fields: p.PublicFields(), HasSecret: p.HasSecret(),
 	}
 }
 
@@ -171,12 +172,13 @@ func vaultProvidersListHandler(mgr *vault.Manager) handleFunc {
 }
 
 type providerRequest struct {
-	Name    string            `json:"name"`
-	Type    string            `json:"type"`
-	Crypt   bool              `json:"crypt"`
-	Enabled *bool             `json:"enabled"`
-	Fields  map[string]string `json:"fields"`
-	ID      string            `json:"id"`
+	Name      string            `json:"name"`
+	Type      string            `json:"type"`
+	Crypt     bool              `json:"crypt"`
+	Enabled   *bool             `json:"enabled"`
+	Temporary bool              `json:"temporary"`
+	Fields    map[string]string `json:"fields"`
+	ID        string            `json:"id"`
 }
 
 func vaultProviderCreateHandler(mgr *vault.Manager) handleFunc {
@@ -191,7 +193,7 @@ func vaultProviderCreateHandler(mgr *vault.Manager) handleFunc {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			return http.StatusBadRequest, nil
 		}
-		p, err := mgr.AddProvider(req.Name, req.Type, req.Crypt, req.Fields)
+		p, err := mgr.AddProviderTemporary(req.Name, req.Type, req.Crypt, req.Fields, req.Temporary)
 		if err != nil {
 			return http.StatusBadRequest, err
 		}

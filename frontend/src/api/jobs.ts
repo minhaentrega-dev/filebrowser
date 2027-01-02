@@ -13,6 +13,8 @@ export interface JobItem {
   rename?: boolean;
   status: "pending" | "done" | "error";
   error?: string;
+  // Importação em modo mover: item já apagado da origem (pós-verificação).
+  deleted?: boolean;
 }
 
 export interface BackgroundJob {
@@ -34,6 +36,9 @@ export interface BackgroundJob {
   filesTotal?: number;
   filesDone?: number;
   filesSkipped?: number;
+  // Importação em modo mover: apaga da origem após copiar e verificar.
+  move?: boolean;
+  filesDeleted?: number;
   speedBps?: number;
   etaSeconds?: number;
   // Aviso transitório, ex.: "pausado: cofre trancado".

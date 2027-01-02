@@ -33,6 +33,9 @@ export interface CreateImportPayload {
   providerId: string;
   paths: string[];
   dest: string; // pasta destino no cofre, ex.: "/Importados"
+  // false = copiar (mantém na origem); true = mover (apaga da origem
+  // depois de copiar e verificar; falha não apaga).
+  move: boolean;
   overwrite: boolean;
   bwlimit: string; // ex.: "5M"; "" = sem limite
 }

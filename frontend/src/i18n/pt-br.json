@@ -336,7 +336,11 @@
     "filesProgress": "{done} de {total} arquivos",
     "skipped": "{count} pulado(s)",
     "speed": "{speed}/s",
-    "eta": "faltam ~{eta}"
+    "eta": "faltam ~{eta}",
+    "importMove": "Movendo (importação)",
+    "deleted": "{count} apagado(s) da origem",
+    "deletedItems": "Apagados da origem",
+    "deletedMore": "+{count} outro(s)"
   },
   "trash": {
     "title": "Lixeira",
@@ -436,7 +440,7 @@
     "oauthOpenLink": "Abrir a autorização de novo",
     "oauthFailed": "Não foi possível iniciar o OAuth: {error}",
     "icloudWarningTitle": "Experimental:",
-    "icloudWarningBody": "o iCloud não tem API oficial pra isso. A verificação em duas etapas (2FA) pode bloquear o login, a sessão expira de tempos em tempos (precisa reconectar) e o iCloud Fotos pode não aparecer como arquivos. Use por sua conta e risco; nada é apagado na origem.",
+    "icloudWarningBody": "o iCloud não tem API oficial pra isso. A verificação em duas etapas (2FA) pode bloquear o login, a sessão expira de tempos em tempos (precisa reconectar) e o iCloud Fotos pode não aparecer como arquivos. Use por sua conta e risco.",
     "types": {
       "s3": "S3 (AWS, Backblaze, Cloudflare, MinIO…)",
       "sftp": "SFTP",
@@ -489,7 +493,7 @@
   "import": {
     "title": "Importar",
     "description": "Traga arquivos de outro armazenamento (Google Drive, OneDrive, Dropbox, iCloud, S3…) pra dentro da MinhaNuvem. A cópia roda em segundo plano: pode fechar a aba.",
-    "encryptedHint": "Tudo que é importado é cifrado (conteúdo e nomes), igual ao resto do cofre. A origem é só lida — nada é apagado nem alterado lá.",
+    "encryptedHint": "Tudo que é importado é cifrado (conteúdo e nomes), igual ao resto do cofre. Na origem, nada é alterado ao copiar; só o modo Mover apaga de lá, depois de copiar e verificar.",
     "connected": "Conta conectada! O provedor já aparece na lista de origens.",
     "lockedHint": "desbloqueie o cofre pra importar. Você pode navegar na origem, mas a importação só começa com o cofre aberto.",
     "lockedConfirmHint": "Desbloqueie o cofre (acima) pra confirmar a importação.",
@@ -497,7 +501,7 @@
     "stepBrowse": "2. Escolha os arquivos",
     "stepDest": "3. Destino e opções",
     "noProviders": "Nenhuma conta externa conectada ainda. Conecte um outro Storage Box, Google Drive, OneDrive, Dropbox, iCloud, S3 ou WebDAV pra importar dele. (O Storage Box do cofre é o destino, não aparece como origem.)",
-    "connectNew": "Conectar novo armazenamento",
+    "connectNew": "Conectar nova origem",
     "reloadProviders": "Recarregar provedores",
     "providersFailed": "Não foi possível carregar os provedores: {error}",
     "notEncrypted": "sem criptografia (origem)",
@@ -528,6 +532,30 @@
     "followJob": "Acompanhar no painel de tarefas",
     "openDest": "Abrir pasta destino",
     "direction": "De: conta externa → Para: MinhaNuvem (cofre cifrado)",
-    "destLabel": "Destino: MinhaNuvem (cofre cifrado), pasta"
+    "destLabel": "Destino: MinhaNuvem (cofre cifrado), pasta",
+    "connectInline": "Conectar nova origem",
+    "connectInlineHint": "Conecte a conta externa aqui mesmo, só pra esta importação. A credencial fica cifrada enquanto dura e é descartada ao terminar — a menos que você marque “salvar pra reusar”.",
+    "connect": "Conectar origem",
+    "temporary": "temporária",
+    "temporaryHint": "Conexão temporária: descartada ao fim da importação, a menos que você marque “salvar pra reusar depois”.",
+    "saveForReuse": "Salvar pra reusar depois",
+    "disconnect": "Desconectar",
+    "disconnectConfirm": "Desconectar a origem temporária “{name}”? Isso só remove a conexão aqui — não apaga nada na conta externa.",
+    "disconnected": "Origem temporária desconectada. Nada foi apagado na conta externa.",
+    "disconnectFailed": "Não foi possível desconectar: {error}",
+    "sourceNameSuggestion": "{type} (importação)",
+    "modeLabel": "Copiar ou mover?",
+    "copy": "Copiar",
+    "copyHint": "Mantém os arquivos na origem (padrão).",
+    "move": "Mover",
+    "moveHint": "Apaga da origem depois de copiar e verificar cada arquivo. Se algo falhar, nada é apagado.",
+    "moveWarningTitle": "Mover apaga da origem.",
+    "moveWarning": "Depois de copiar e verificar, os arquivos selecionados serão apagados da conta externa. Arquivo que falhar na cópia/verificação não é apagado. O relatório da tarefa lista o que foi apagado.",
+    "moveEstimateRequired": "Selecione os arquivos e aguarde a estimativa pra confirmar o que será apagado.",
+    "moveConfirm": "Confirmo: {files} arquivo(s) ({size}) serão APAGADOS da origem após a cópia verificada.",
+    "moveConfirmUnknown": "Confirmo: {files} arquivo(s) (tamanho desconhecido neste provedor) serão APAGADOS da origem após a cópia verificada.",
+    "confirmMove": "Mover selecionados",
+    "createdMove": "Importação (mover) iniciada em segundo plano. A origem só é apagada após cópia verificada.",
+    "deleted": "apagado(s) da origem"
   }
 }

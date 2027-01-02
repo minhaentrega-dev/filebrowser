@@ -3,7 +3,8 @@ package fbhttp
 // Importação de arquivos de outros armazenamentos (Storage Box, S3,
 // WebDAV, Google Drive, OneDrive, Dropbox, iCloud) direto pro cofre,
 // servidor→servidor, como job em segundo plano. Só admin. O destino é
-// sempre cifrado (ver vault.RunImport); origem somente leitura.
+// sempre cifrado (ver vault.RunImport). Copiar mantém a origem;
+// mover apaga da origem só após copiar e verificar no destino.
 
 import (
 	"context"
@@ -11,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -99,6 +101,7 @@ func (m *jobManager) importCreateHandler() handleFunc {
 			Dest       string   `json:"dest"`
 			Overwrite  bool     `json:"overwrite"`
 			BwLimit    string   `json:"bwlimit"`
+			Move       bool     `json:"move"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 			return http.StatusBadRequest, err
@@ -157,7 +160,7 @@ func (m *jobManager) importCreateHandler() handleFunc {
 			Action: jobs.ActionImport, Status: jobs.StatusPending,
 			Items: items, CreatedAt: now, UpdatedAt: now,
 			ProviderID: req.ProviderID, SourceName: sourceName,
-			Dest: dest, Overwrite: req.Overwrite, BwLimit: req.BwLimit,
+			Dest: dest, Overwrite: req.Overwrite, BwLimit: req.BwLimit, Move: req.Move,
 		}
 		job.Recount()
 		if err := m.store.Jobs.Save(job); err != nil {
@@ -214,6 +217,7 @@ func (m *jobManager) runImport(job *jobs.Job) error {
 	onProgress := func(p vault.ImportProgress) {
 		job.BytesTotal, job.BytesDone = p.BytesTotal, p.BytesDone
 		job.FilesTotal, job.FilesDone, job.FilesSkipped = p.FilesTotal, p.FilesDone, p.FilesSkipped
+		job.FilesDeleted = p.FilesDeleted
 		job.SpeedBps, job.EtaSeconds = p.SpeedBps, p.EtaSeconds
 		if time.Since(lastSave) > time.Second {
 			lastSave = time.Now()
@@ -221,7 +225,7 @@ func (m *jobManager) runImport(job *jobs.Job) error {
 			_ = m.store.Jobs.Save(job)
 		}
 	}
-	onItem := func(idx int, err error) {
+	onItem := func(idx int, err error, deleted bool) {
 		if idx < 0 || idx >= len(job.Items) {
 			return
 		}
@@ -232,13 +236,16 @@ func (m *jobManager) runImport(job *jobs.Job) error {
 			job.Items[idx].Status = jobs.StatusDone
 			job.Items[idx].Error = ""
 		}
+		if deleted {
+			job.Items[idx].Deleted = true
+		}
 		job.Recount()
 		_ = m.store.Jobs.Save(job)
 	}
 
 	err := m.vaultMgr.RunImport(ctx, job.ID, vault.ImportSpec{
 		ProviderID: job.ProviderID, Paths: paths, Dest: job.Dest,
-		Overwrite: job.Overwrite, BwLimit: job.BwLimit,
+		Overwrite: job.Overwrite, BwLimit: job.BwLimit, Move: job.Move,
 	}, onProgress, onItem)
 
 	job.SpeedBps = 0
@@ -263,12 +270,47 @@ func (m *jobManager) runImport(job *jobs.Job) error {
 		job.Note = ""
 		job.FinishedAt = time.Now().Unix()
 	}
+	if job.Move && job.FilesDeleted > 0 && job.Status == jobs.StatusDone {
+		job.Note = fmt.Sprintf("movido: %d arquivo(s) apagados da origem após verificação", job.FilesDeleted)
+	}
 	job.Recount()
 	if err := m.store.Jobs.Save(job); err != nil {
 		return err
 	}
+	// Conexão temporária de origem: descartada ao fim do job (não no
+	// pause por lock), se nenhum outro job ativo usa o mesmo provedor.
+	if job.Status != jobs.StatusPending {
+		m.discardTemporarySource(job)
+	}
 	m.cleanup(job.UserID)
 	return nil
+}
+
+// discardTemporarySource remove o provedor de origem se ele foi criado
+// inline como temporário e nenhum outro job pendente/rodando o usa.
+func (m *jobManager) discardTemporarySource(job *jobs.Job) {
+	if m.vaultMgr == nil || job.ProviderID == "" {
+		return
+	}
+	var temporary bool
+	for _, p := range m.vaultMgr.Providers() {
+		if p.ID == job.ProviderID {
+			temporary = p.Temporary
+		}
+	}
+	if !temporary {
+		return
+	}
+	if all, err := m.store.Jobs.ListByUser(job.UserID); err == nil {
+		for _, other := range all {
+			if other.ID != job.ID && other.Action == jobs.ActionImport &&
+				other.ProviderID == job.ProviderID &&
+				(other.Status == jobs.StatusPending || other.Status == jobs.StatusRunning) {
+				return
+			}
+		}
+	}
+	_ = m.vaultMgr.RemoveProvider(job.ProviderID)
 }
 
 func (m *jobManager) cancelHandler() handleFunc {
@@ -340,6 +382,7 @@ func oauthStartHandler(mgr *vault.Manager) handleFunc {
 			Name         string `json:"name"`
 			ClientID     string `json:"clientId"`
 			ClientSecret string `json:"clientSecret"`
+			Temporary    bool   `json:"temporary"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			return http.StatusBadRequest, err
@@ -351,7 +394,7 @@ func oauthStartHandler(mgr *vault.Manager) handleFunc {
 			scheme = "http"
 		}
 		redirectURI := scheme + "://" + r.Host + d.server.BaseURL + "/api/vault/oauth/callback"
-		authURL, err := mgr.OAuthStart(req.Type, req.Name, req.ClientID, req.ClientSecret, redirectURI)
+		authURL, err := mgr.OAuthStart(req.Type, req.Name, req.ClientID, req.ClientSecret, redirectURI, req.Temporary)
 		if err != nil {
 			return http.StatusBadRequest, err
 		}
