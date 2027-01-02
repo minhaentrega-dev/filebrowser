@@ -387,6 +387,8 @@
     "wrongPassword": "Senha incorreta. Tente de novo.",
     "rateLimited": "Muitas tentativas. Aguarde {seconds} s e tente de novo.",
     "rateLimitedNoTime": "Muitas tentativas. Aguarde um pouco e tente de novo.",
+    "keyRequiredTitle": "Digite a senha do cofre",
+    "keyRequiredBody": "O servidor reiniciou e a montagem foi adotada sem a senha. Digite a senha do cofre pra salvar a conexão e continuar.",
     "unlockFailed": "Não foi possível desbloquear: {error}",
     "lockFailed": "Não foi possível trancar: {error}",
     "lockActiveConfirm": "Há upload ou tarefa em andamento. Trancar o cofre agora pode interromper esse trabalho. Trancar mesmo assim?",

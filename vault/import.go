@@ -699,7 +699,7 @@ func (m *Manager) OAuthStart(typ, name, clientID, clientSecret, redirectURI stri
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.unlocked || m.adopted {
-		return "", errors.New("desbloqueie o cofre com a senha pra conectar provedores")
+		return "", m.keyErrLocked()
 	}
 	stateBytes := make([]byte, 24)
 	if _, err := io.ReadFull(rand.Reader, stateBytes); err != nil {

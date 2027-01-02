@@ -262,3 +262,53 @@ func TestCryptPasswordFromRaw(t *testing.T) {
 		t.Fatal("sem [vault] deveria retornar ok=false")
 	}
 }
+
+// Regressão 1.7.2: após restart, montagem adotada sem senha/chave fazia
+// salvar origem SFTP quebrar com "crypto/aes: invalid key size 0".
+// Agora: NeedsKey, ação devolve ErrKeyRequired (UI pede a senha),
+// senha errada é ErrWrongPassword e, com a certa, salva normal.
+func TestAdoptedMountNeedsKey(t *testing.T) {
+	mgr, dir := setupManager(t)
+	if err := mgr.Unlock("certa"); err != nil {
+		t.Fatal(err)
+	}
+	// Simula restart do serviço: novo Manager, mesma montagem viva e
+	// config em tmpfs, senha/chave fora da memória.
+	mgr2, err := New(Config{
+		Root: filepath.Join(dir, "drive"), StatePath: filepath.Join(dir, "state.json"),
+		RunDir: filepath.Join(dir, "run"), RcloneBin: fakeRclone(t, dir),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr2.Start()
+	if !mgr2.NeedsKey() {
+		t.Fatal("montagem adotada devia precisar da chave")
+	}
+	fields := map[string]string{
+		"host": "u123.your-storagebox.de", "port": "23", "user": "u123", "password": "segredo",
+	}
+	if _, err := mgr2.AddProviderTemporary("Origem", "sftp", false, fields, true); !errors.Is(err, ErrKeyRequired) {
+		t.Fatalf("salvar sem chave: esperava ErrKeyRequired, veio %v", err)
+	}
+	if err := mgr2.TestProvider(&Provider{Name: "Origem", Type: "sftp", Fields: fields}); !errors.Is(err, ErrKeyRequired) {
+		t.Fatalf("testar sem chave: esperava ErrKeyRequired, veio %v", err)
+	}
+	if err := mgr2.Unlock("errada"); !errors.Is(err, ErrWrongPassword) {
+		t.Fatalf("senha errada: esperava ErrWrongPassword, veio %v", err)
+	}
+	if err := mgr2.Unlock("certa"); err != nil {
+		t.Fatalf("unlock adotado: %v", err)
+	}
+	if mgr2.NeedsKey() {
+		t.Fatal("depois do unlock não devia precisar da chave")
+	}
+	p, err := mgr2.AddProviderTemporary("Origem", "sftp", false, fields, true)
+	if err != nil {
+		t.Fatalf("salvar após senha: %v", err)
+	}
+	if p == nil || !p.Temporary {
+		t.Fatalf("provedor temporário não salvo: %+v", p)
+	}
+	mgr2.Lock()
+}

@@ -86,6 +86,18 @@ func isProtectedMountPath(path string) bool {
 	return false
 }
 
+// vaultErrStatus: chave ausente (montagem adotada pós-restart) vira 428,
+// pra UI pedir a senha do cofre e repetir a ação. Nunca erro interno cru.
+func vaultErrStatus(err error) int {
+	if errors.Is(err, vault.ErrKeyRequired) {
+		return http.StatusPreconditionRequired
+	}
+	if errors.Is(err, vault.ErrNotFound) {
+		return http.StatusNotFound
+	}
+	return http.StatusBadRequest
+}
+
 func vaultStatusHandler(mgr *vault.Manager) handleFunc {
 	return withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 		if mgr == nil {
@@ -248,7 +260,7 @@ func vaultProviderCreateHandler(mgr *vault.Manager) handleFunc {
 		}
 		p, err := mgr.AddProviderTemporary(req.Name, req.Type, req.Crypt, map[string]string(req.Fields), req.Temporary)
 		if err != nil {
-			return http.StatusBadRequest, err
+			return vaultErrStatus(err), err
 		}
 		return renderJSON(w, r, toProviderJSON(mgr, p))
 	})
@@ -272,10 +284,7 @@ func vaultProviderUpdateHandler(mgr *vault.Manager) handleFunc {
 		}
 		p, err := mgr.UpdateProvider(mux.Vars(r)["id"], req.Name, req.Crypt, enabled, map[string]string(req.Fields))
 		if err != nil {
-			if errors.Is(err, vault.ErrNotFound) {
-				return http.StatusNotFound, err
-			}
-			return http.StatusBadRequest, err
+			return vaultErrStatus(err), err
 		}
 		return renderJSON(w, r, toProviderJSON(mgr, p))
 	})
@@ -325,6 +334,9 @@ func vaultProviderTestHandler(mgr *vault.Manager) handleFunc {
 			}
 		}
 		if err := mgr.TestProvider(p); err != nil {
+			if errors.Is(err, vault.ErrKeyRequired) {
+				return http.StatusPreconditionRequired, err
+			}
 			return renderJSON(w, r, map[string]interface{}{"ok": false, "error": err.Error()})
 		}
 		return renderJSON(w, r, map[string]interface{}{"ok": true})

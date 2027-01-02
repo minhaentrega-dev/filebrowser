@@ -40,8 +40,11 @@ import (
 var (
 	ErrWrongPassword = errors.New("senha do cofre incorreta")
 	ErrLocked        = errors.New("cofre trancado")
-	ErrNotFound      = errors.New("provedor não encontrado")
-	ErrPrimary       = errors.New("o provedor principal não pode ser removido")
+	// ErrKeyRequired: montagem adotada após restart, sem a senha/chave em
+	// memória. A UI pede a senha do cofre e repete a ação (HTTP 428).
+	ErrKeyRequired = errors.New("digite a senha do cofre pra continuar")
+	ErrNotFound    = errors.New("provedor não encontrado")
+	ErrPrimary     = errors.New("o provedor principal não pode ser removido")
 )
 
 const verifierPlain = "minhanuvem-vault-ok"
@@ -224,7 +227,7 @@ func (m *Manager) Start() {
 		// Montagem viva e config em tmpfs: adota sem pedir senha.
 		if _, err := os.Stat(m.runConfigPath()); err == nil {
 			m.unlocked = true
-			m.adopted = m.st.Verifier == ""
+			m.adopted = true // adotado sem senha: chave fora da memória
 			m.unlockedSince = m.now()
 			if m.cfg.AutoLockAt != "" {
 				if b, err := os.ReadFile(m.cfg.AutoLockAt); err == nil {
@@ -350,6 +353,9 @@ func deriveKEK(password string, salt []byte) []byte {
 }
 
 func encryptWith(key, plain []byte) (string, error) {
+	if len(key) == 0 {
+		return "", ErrKeyRequired
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", err
@@ -366,6 +372,9 @@ func encryptWith(key, plain []byte) (string, error) {
 }
 
 func decryptWith(key []byte, enc string) ([]byte, error) {
+	if len(key) == 0 {
+		return nil, ErrKeyRequired
+	}
 	raw, err := base64.StdEncoding.DecodeString(enc)
 	if err != nil {
 		return nil, err
@@ -738,6 +747,22 @@ func (m *Manager) testRemote(configText, remote string) error {
 
 // --- desbloquear / trancar ---
 
+// NeedsKey diz se a montagem está adotada sem a senha/chave em memória
+// (restart do serviço): ações que cifram credenciais pedem a senha antes.
+func (m *Manager) NeedsKey() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.unlocked && m.adopted
+}
+
+// keyErrLocked distingue cofre trancado de montagem adotada sem chave.
+func (m *Manager) keyErrLocked() error {
+	if m.unlocked {
+		return ErrKeyRequired
+	}
+	return ErrLocked
+}
+
 // Unlock valida a senha, decifra as credenciais, gera a config em tmpfs
 // e monta todos os provedores habilitados.
 func (m *Manager) Unlock(password string) error {
@@ -1042,7 +1067,7 @@ func (m *Manager) TestProvider(p *Provider) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.unlocked || m.adopted {
-		return errors.New("desbloqueie o cofre com a senha pra testar provedores")
+		return m.keyErrLocked()
 	}
 	if p.ID == "" {
 		p.ID = "teste"
@@ -1067,7 +1092,7 @@ func (m *Manager) AddProviderTemporary(name, typ string, crypt bool, fields map[
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.unlocked || m.adopted {
-		return nil, errors.New("desbloqueie o cofre com a senha pra adicionar provedores")
+		return nil, m.keyErrLocked()
 	}
 	p := &Provider{
 		ID:        strconv.FormatInt(m.now().UnixNano(), 36),
@@ -1125,7 +1150,7 @@ func (m *Manager) UpdateProvider(id, name string, crypt, enabled bool, fields ma
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.unlocked || m.adopted {
-		return nil, errors.New("desbloqueie o cofre com a senha pra editar provedores")
+		return nil, m.keyErrLocked()
 	}
 	var p *Provider
 	for _, cand := range m.st.Providers {

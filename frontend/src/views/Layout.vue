@@ -17,6 +17,7 @@
       />
     </main>
     <prompts></prompts>
+    <vault-password-prompt></vault-password-prompt>
     <div class="panels">
       <background-jobs></background-jobs>
       <upload-files></upload-files>
@@ -34,6 +35,7 @@ import Prompts from "@/components/prompts/Prompts.vue";
 import Shell from "@/components/Shell.vue";
 import UploadFiles from "@/components/prompts/UploadFiles.vue";
 import BackgroundJobs from "@/components/BackgroundJobs.vue";
+import VaultPasswordPrompt from "@/components/VaultPasswordPrompt.vue";
 import { useJobsStore } from "@/stores/jobs";
 import { useVaultStore } from "@/stores/vault";
 import { enableExec } from "@/utils/constants";

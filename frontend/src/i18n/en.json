@@ -390,6 +390,8 @@
     "wrongPassword": "Wrong password. Try again.",
     "rateLimited": "Too many attempts. Wait {seconds}s and try again.",
     "rateLimitedNoTime": "Too many attempts. Wait a bit and try again.",
+    "keyRequiredTitle": "Enter the vault password",
+    "keyRequiredBody": "The server restarted and the mount was adopted without the password. Enter the vault password to save the connection and continue.",
     "unlockFailed": "Could not unlock: {error}",
     "lockFailed": "Could not lock: {error}",
     "lockActiveConfirm": "An upload or background job is running. Locking the vault now may interrupt it. Lock anyway?",
