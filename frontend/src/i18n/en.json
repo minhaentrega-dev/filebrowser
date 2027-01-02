@@ -402,7 +402,7 @@
     "remountFailed": "Could not remount: {error}",
     "events": "Recent events",
     "providersTitle": "Storage providers",
-    "providersBody": "Each provider becomes a folder in your files. With encryption on, files are uploaded encrypted and the provider never sees their contents.",
+    "providersBody": "The vault destination stores your files encrypted. Connected external accounts become a folder in your files and can be a source on the Import screen (from outside → into MinhaNuvem).",
     "addProvider": "Add provider",
     "editProvider": "Edit provider",
     "noProviders": "No providers connected yet.",
@@ -412,8 +412,8 @@
     "encrypted": "Encrypted",
     "yes": "Yes",
     "no": "No",
-    "primary": "Primary",
-    "primaryHint": "The primary provider holds the root of your files and cannot be removed.",
+    "primary": "Vault destination",
+    "primaryHint": "The primary provider is the encrypted vault destination (holds the root of your files) and cannot be removed. It is not an import source — sources are the external accounts below.",
     "enabledLabel": "Enabled",
     "test": "Test connection",
     "testing": "Testing…",
@@ -496,10 +496,10 @@
     "connected": "Account connected! The provider now shows in the source list.",
     "lockedHint": "unlock the vault to import. You can browse the source, but the import only starts with the vault open.",
     "lockedConfirmHint": "Unlock the vault (above) to confirm the import.",
-    "stepSource": "1. Source",
+    "stepSource": "1. Source — external account",
     "stepBrowse": "2. Pick the files",
     "stepDest": "3. Destination and options",
-    "noProviders": "No providers connected yet. Connect one below to import from it.",
+    "noProviders": "No external account connected yet. Connect another Storage Box, Google Drive, OneDrive, Dropbox, iCloud, S3 or WebDAV to import from it. (The vault Storage Box is the destination and is not listed as a source.)",
     "connectNew": "Connect new storage",
     "reloadProviders": "Reload providers",
     "providersFailed": "Could not load providers: {error}",
@@ -529,6 +529,8 @@
     "created": "Import started in the background.",
     "createFailed": "Could not start the import: {error}",
     "followJob": "Follow in the task panel",
-    "openDest": "Open destination folder"
+    "openDest": "Open destination folder",
+    "direction": "From: external account → To: MinhaNuvem (encrypted vault)",
+    "destLabel": "Destination: MinhaNuvem (encrypted vault), folder"
   }
 }

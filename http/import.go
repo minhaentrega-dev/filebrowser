@@ -130,6 +130,9 @@ func (m *jobManager) importCreateHandler() handleFunc {
 		var sourceName string
 		for _, p := range m.vaultMgr.Providers() {
 			if p.ID == req.ProviderID {
+				if p.Primary {
+					return http.StatusBadRequest, vault.ErrPrimarySource
+				}
 				sourceName = p.Name
 			}
 		}
@@ -207,7 +210,7 @@ func (m *jobManager) runImport(job *jobs.Job) error {
 	for i, it := range job.Items {
 		paths[i] = it.Src
 	}
-	lastSave := time.Now()
+	var lastSave time.Time
 	onProgress := func(p vault.ImportProgress) {
 		job.BytesTotal, job.BytesDone = p.BytesTotal, p.BytesDone
 		job.FilesTotal, job.FilesDone, job.FilesSkipped = p.FilesTotal, p.FilesDone, p.FilesSkipped

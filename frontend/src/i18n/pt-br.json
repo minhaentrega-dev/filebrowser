@@ -399,7 +399,7 @@
     "remountFailed": "Não foi possível remontar: {error}",
     "events": "Últimos eventos",
     "providersTitle": "Provedores de armazenamento",
-    "providersBody": "Cada provedor vira uma pasta nos arquivos. Com a criptografia ligada, os arquivos sobem cifrados e o provedor nunca vê o conteúdo.",
+    "providersBody": "O destino do cofre guarda seus arquivos cifrados. Contas externas conectadas viram pasta nos arquivos e podem ser origem na tela Importar (de fora → pra MinhaNuvem).",
     "addProvider": "Adicionar provedor",
     "editProvider": "Editar provedor",
     "noProviders": "Nenhum provedor conectado ainda.",
@@ -409,8 +409,8 @@
     "encrypted": "Criptografado",
     "yes": "Sim",
     "no": "Não",
-    "primary": "Principal",
-    "primaryHint": "O provedor principal guarda a raiz dos arquivos e não pode ser removido.",
+    "primary": "Destino do cofre",
+    "primaryHint": "O provedor principal é o destino cifrado do cofre (guarda a raiz dos arquivos) e não pode ser removido. Ele não é origem de importação — origens são as contas externas abaixo.",
     "enabledLabel": "Ativo",
     "test": "Testar conexão",
     "testing": "Testando…",
@@ -493,10 +493,10 @@
     "connected": "Conta conectada! O provedor já aparece na lista de origens.",
     "lockedHint": "desbloqueie o cofre pra importar. Você pode navegar na origem, mas a importação só começa com o cofre aberto.",
     "lockedConfirmHint": "Desbloqueie o cofre (acima) pra confirmar a importação.",
-    "stepSource": "1. Origem",
+    "stepSource": "1. Origem — conta externa",
     "stepBrowse": "2. Escolha os arquivos",
     "stepDest": "3. Destino e opções",
-    "noProviders": "Nenhum provedor conectado ainda. Conecte um abaixo pra importar dele.",
+    "noProviders": "Nenhuma conta externa conectada ainda. Conecte um outro Storage Box, Google Drive, OneDrive, Dropbox, iCloud, S3 ou WebDAV pra importar dele. (O Storage Box do cofre é o destino, não aparece como origem.)",
     "connectNew": "Conectar novo armazenamento",
     "reloadProviders": "Recarregar provedores",
     "providersFailed": "Não foi possível carregar os provedores: {error}",
@@ -526,6 +526,8 @@
     "created": "Importação iniciada em segundo plano.",
     "createFailed": "Não foi possível iniciar a importação: {error}",
     "followJob": "Acompanhar no painel de tarefas",
-    "openDest": "Abrir pasta destino"
+    "openDest": "Abrir pasta destino",
+    "direction": "De: conta externa → Para: MinhaNuvem (cofre cifrado)",
+    "destLabel": "Destino: MinhaNuvem (cofre cifrado), pasta"
   }
 }
